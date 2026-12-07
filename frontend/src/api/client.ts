@@ -74,12 +74,20 @@ const FALLBACK_CODE_BY_STATUS: Record<number, ApiErrorCode> = {
   401: 'UNAUTHENTICATED',
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
+  405: 'METHOD_NOT_ALLOWED',
+  415: 'UNSUPPORTED_MEDIA_TYPE',
 }
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  /**
+   * 401 UNAUTHENTICATED일 때 로그인 화면으로 보낼지(기본 true).
+   * 로그인 확인용 GET /api/auth/me는 false — 처음 들어온 미로그인 사용자는 RequireAuth가
+   * "세션 만료" 표시 없이 로그인으로 보낸다.
+   */
+  redirectOnUnauthenticated?: boolean
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -138,7 +146,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!res.ok) {
     const error = await parseError(res)
-    if (error.status === 401 && error.code === 'UNAUTHENTICATED') {
+    if (error.status === 401 && error.code === 'UNAUTHENTICATED' && options.redirectOnUnauthenticated !== false) {
       const here = currentPath()
       // 로그인 화면에서 부른 /api/auth/me 401은 정상 흐름이므로 다시 보내지 않는다.
       if (window.location.pathname !== '/login') onUnauthenticated(loginPathFor(here))

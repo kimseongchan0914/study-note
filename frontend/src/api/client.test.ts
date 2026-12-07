@@ -211,3 +211,22 @@ describe('401 리다이렉트', () => {
     expect(redirect).not.toHaveBeenCalled()
   })
 })
+
+describe('v1.1 추가', () => {
+  it('본문 형식이 없는 405·415는 METHOD_NOT_ALLOWED·UNSUPPORTED_MEDIA_TYPE', async () => {
+    fetchMock.mockResolvedValue(new Response('', { status: 405 }))
+    expect(await rejection(api.post('/notes', {}))).toMatchObject({ status: 405, code: 'METHOD_NOT_ALLOWED' })
+    fetchMock.mockResolvedValue(new Response('', { status: 415 }))
+    expect(await rejection(api.post('/notes', {}))).toMatchObject({ status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' })
+  })
+
+  it('redirectOnUnauthenticated: false면 401이어도 이동하지 않는다(가드용 /auth/me)', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { code: 'UNAUTHENTICATED', message: 'x', fields: null, meta: null } }, 401),
+    )
+    const err = await rejection(apiRequest('/auth/me', { redirectOnUnauthenticated: false }))
+    expect(err.code).toBe('UNAUTHENTICATED')
+    expect(redirect).not.toHaveBeenCalled()
+  })
+})

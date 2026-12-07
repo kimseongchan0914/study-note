@@ -123,3 +123,14 @@ describe('failReasonMessage', () => {
     expect(failReasonMessage(null).message).toBe(FALLBACK_MESSAGE)
   })
 })
+
+describe('API.md §1 v1.1 추가 코드', () => {
+  it.each(['METHOD_NOT_ALLOWED', 'UNSUPPORTED_MEDIA_TYPE'] as const)('%s는 일반 오류 문구 + 다시 시도', (code) => {
+    const status = code === 'METHOD_NOT_ALLOWED' ? 405 : 415
+    expect(describeError(new ApiError({ status, code, message: 'x' }))).toEqual({
+      message: '문제가 생겼어요. 다시 시도해 주세요.',
+      action: 'retry',
+      fields: null,
+    })
+  })
+})

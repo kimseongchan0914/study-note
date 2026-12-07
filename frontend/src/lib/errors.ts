@@ -88,8 +88,14 @@ export function describeError(error: unknown): ErrorDescription {
       return { message: '노트를 찾을 수 없어요. 삭제됐을 수 있어요.', action: 'toList', fields: null }
     case 'CSRF_INVALID':
       return { message: '페이지를 새로고침해 주세요.', action: 'reload', fields: null }
+    case 'FORBIDDEN':
+    case 'METHOD_NOT_ALLOWED':
+    case 'UNSUPPORTED_MEDIA_TYPE':
+    case 'QUIZ_NOT_READY':
+    case 'INTERNAL':
+    case 'NETWORK':
     default:
-      // FORBIDDEN, QUIZ_NOT_READY, INTERNAL, NETWORK
+      // DESIGN 4장 "그 밖"
       return { message: FALLBACK_MESSAGE, action: 'retry', fields: null }
   }
 }
