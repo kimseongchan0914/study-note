@@ -285,3 +285,18 @@ describe('시나리오 스위치', () => {
     expect(localStorage.getItem(SCENARIO_STORAGE_KEY)).toBeNull()
   })
 })
+
+describe('로그인 시나리오(차단 시간)', () => {
+  it('차단 중 retryAfterSeconds는 줄어들고, 15분 뒤 풀리면 다시 로그인된다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    resetMockState({ loggedIn: false })
+    for (let i = 0; i < 5; i++) await call('POST', '/auth/login', { username: 'owner', password: 'x' })
+    vi.setSystemTime(Date.now() + 5 * 60_000)
+    const blocked = await call('POST', '/auth/login', { username: 'owner', password: 'password' })
+    expect(blocked.status).toBe(429)
+    expect((await blocked.json()).error.meta.retryAfterSeconds).toBe(600)
+    vi.setSystemTime(Date.now() + 10 * 60_000 + 1)
+    const ok = await call('POST', '/auth/login', { username: 'owner', password: 'password' })
+    expect(ok.status).toBe(200)
+  })
+})

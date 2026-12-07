@@ -11,9 +11,11 @@ export const MOCK_USERNAME = 'owner'
 export const MOCK_PASSWORD = 'password'
 const AUTH_STORAGE_KEY = 'study-note:mock-auth'
 const LOGIN_MAX_FAILS = 5
+const LOGIN_LOCK_MS = 15 * 60_000
 
 let loggedIn = readAuth()
 let loginFails = 0
+let lockedUntil = 0
 
 function readAuth(): boolean {
   try {
@@ -38,6 +40,7 @@ function writeAuth(value: boolean): void {
 export function resetMockState(opts: { loggedIn?: boolean } = {}): void {
   db.resetDb()
   loginFails = 0
+  lockedUntil = 0
   writeAuth(opts.loggedIn ?? true)
 }
 
@@ -60,7 +63,11 @@ function newCsrfToken(): string {
 }
 
 function csrfCookie(token: string): string {
-  return `XSRF-TOKEN=${token}; Path=/; SameSite=Lax`
+  const cookie = `XSRF-TOKEN=${token}; Path=/; SameSite=Lax`
+  // 서비스 워커가 만든 응답의 Set-Cookie는 브라우저가 저장하지 않는다. 핸들러는 페이지에서 돌므로
+  // 실제 서버처럼 쿠키가 생기도록 document.cookie에도 직접 넣는다(client.ts가 여기서 토큰을 읽음).
+  if (typeof document !== 'undefined') document.cookie = cookie
+  return cookie
 }
 
 type Guard = { auth?: boolean }
@@ -151,11 +158,20 @@ export const handlers = [
           fields: { ...(body.username ? {} : { username: '필수 항목' }), ...(body.password ? {} : { password: '필수 항목' }) },
         })
       }
-      if (loginFails >= LOGIN_MAX_FAILS) {
-        return errorResponse(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 시도하세요.', { meta: { retryAfterSeconds: 900 } })
+      // 시나리오: 연속 실패 5회 → 15분 차단(ARCHITECTURE 5장 IP별 규칙). 차단 중엔 맞는 비밀번호도 429.
+      const now = Date.now()
+      if (lockedUntil > now) {
+        return errorResponse(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 시도하세요.', {
+          meta: { retryAfterSeconds: Math.ceil((lockedUntil - now) / 1000) },
+        })
+      }
+      if (lockedUntil) {
+        lockedUntil = 0
+        loginFails = 0
       }
       if (body.username !== MOCK_USERNAME || body.password !== MOCK_PASSWORD) {
         loginFails++
+        if (loginFails >= LOGIN_MAX_FAILS) lockedUntil = now + LOGIN_LOCK_MS
         return errorResponse(401, 'INVALID_CREDENTIALS', '아이디 또는 비밀번호가 맞지 않습니다.', {
           meta: { remainingAttempts: LOGIN_MAX_FAILS - loginFails },
         })

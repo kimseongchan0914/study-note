@@ -5,10 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#FFFFFF" />
     <title>study-note</title>
-    <!-- Pretendard: CSP style-src·font-src가 허용하는 jsDelivr에서만 불러온다(ARCHITECTURE 9장). -->
+    <!--
+      Pretendard: CSP style-src·font-src가 허용하는 jsDelivr에서만 불러온다(ARCHITECTURE 9장).
+      SRI(sha384)는 GitHub 태그 v1.3.9의 원본 파일 기준. .min.css는 jsDelivr가 그때그때 압축해 만드는
+      파일이라 해시가 바뀔 수 있어(jsDelivr 안내) 원본 .css를 쓴다. 버전을 올리면 해시도 다시 계산한다.
+    -->
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
+      integrity="sha384-2nNKoOPayicGa+aRguOQuiZP+RqQ4G3jalfDeOgftkKD7zBM2gJXTwcFqCZltdv0"
+      crossorigin="anonymous"
     />
   </head>
   <body>
