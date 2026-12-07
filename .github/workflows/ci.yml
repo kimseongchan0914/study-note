@@ -46,12 +46,26 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.check.outputs.exists == 'true'
         with:
-          node-version: '20'
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install and build
+      - name: Install, lint, test, build
         if: steps.check.outputs.exists == 'true'
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
+          npm test
           npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check app exists
+        id: check
+        run: |
+          if [ -f frontend/package.json ] && [ -f backend/build.gradle.kts ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "frontend/·backend/ 둘 다 있어야 이미지 빌드: 건너뜀"; fi
+      - name: Build image
+        if: steps.check.outputs.exists == 'true'
+        run: docker build -t study-note:ci .
