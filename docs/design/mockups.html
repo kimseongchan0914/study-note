@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>study-note 화면 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --bg:#FFFFFF;--surface:#F4F4F5;--border:#E4E4E7;--text:#18181B;--muted:#52525B;--subtle:#71717A;
+  --primary:#2F5BD3;--primary-hover:#2549B0;--primary-soft:#EEF2FF;
+  --success:#15803D;--success-soft:#F0FDF4;--danger:#B91C1C;--danger-soft:#FEF2F2;
+  --warning:#92400E;--warning-soft:#FFFBEB;
+  --font:"Pretendard Variable",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);background:#E9E9EC;color:var(--text);padding:32px 16px 64px;font-size:16px;line-height:26px}
+h1.page{font-size:22px;line-height:30px;margin-bottom:4px}
+.lead{color:var(--muted);font-size:14px;line-height:20px;margin-bottom:24px;max-width:760px}
+section.group{margin-bottom:48px}
+section.group>h2{font-size:18px;line-height:26px;margin-bottom:4px}
+section.group>p{color:var(--muted);font-size:14px;line-height:20px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.frame{width:375px;max-width:100%;height:740px;background:var(--bg);border-radius:20px;border:1px solid #D4D4D8;overflow:hidden;position:relative;display:flex;flex-direction:column;flex-shrink:0}
+.frame.pc{width:1100px;height:640px;border-radius:12px}
+.cap{font-size:12px;line-height:16px;color:var(--muted);margin-top:8px;font-weight:500}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden}
+.pad{padding:16px}
+/* top bar */
+.top{height:56px;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;border-bottom:1px solid var(--border);flex-shrink:0}
+.top .t{font-weight:700;font-size:18px;flex:1}
+.top .center{flex:1;text-align:center;font-weight:600;font-size:16px}
+.icon{width:44px;height:44px;display:grid;place-items:center;border-radius:8px;color:var(--muted);font-size:20px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.btn.primary{background:var(--primary);color:#fff}
+.btn.secondary{background:var(--bg);border-color:var(--border);color:var(--text)}
+.btn.ghost{color:var(--primary);padding:0 8px}
+.btn.danger{background:var(--bg);border-color:#FCA5A5;color:var(--danger)}
+.btn.block{width:100%}
+.btn.lg{height:48px;font-size:16px}
+.btn[disabled]{opacity:.4}
+/* chips & badges */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;border-bottom:1px solid var(--border);scrollbar-width:none}
+.chip{height:32px;padding:0 12px;border-radius:9999px;border:1px solid var(--border);font-size:14px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;background:var(--bg)}
+.chip .n{font-size:12px;color:var(--muted)}
+.chip.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary);font-weight:600}
+.chip.on .n{color:var(--primary)}
+.badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:9999px;font-size:12px;font-weight:500;line-height:16px}
+.badge.tag{background:var(--surface);color:var(--muted)}
+.badge.score{background:var(--primary-soft);color:var(--primary)}
+.badge.ok{background:var(--success-soft);color:var(--success)}
+.badge.bad{background:var(--danger-soft);color:var(--danger)}
+.badge.warn{background:var(--warning-soft);color:var(--warning)}
+/* cards */
+.card{border:1px solid var(--border);border-radius:12px;padding:16px}
+.note{display:block}
+.note+.note{margin-top:12px}
+.note h3{font-size:16px;line-height:24px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.note p{font-size:14px;line-height:20px;color:var(--muted);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;font-size:12px;line-height:16px;color:var(--muted)}
+.meta .sp{flex:1}
+.usage{font-size:12px;line-height:16px;color:var(--muted);padding:8px 16px 0}
+.fab{position:absolute;right:16px;bottom:24px;width:56px;height:56px;border-radius:50%;background:var(--primary);color:#fff;font-size:28px;display:grid;place-items:center;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+/* banner */
+.banner{border-radius:8px;padding:12px;font-size:14px;line-height:20px;display:flex;gap:8px}
+.banner.warn{background:var(--warning-soft);color:var(--warning)}
+.banner.info{background:var(--primary-soft);color:var(--text)}
+.banner.danger{background:var(--danger-soft);color:var(--danger)}
+/* empty */
+.empty{text-align:center;padding:64px 24px}
+.empty .ill{width:72px;height:72px;border-radius:20px;background:var(--primary-soft);margin:0 auto 16px;display:grid;place-items:center;font-size:32px}
+.empty h3{font-size:18px;line-height:26px}
+.empty p{color:var(--muted);font-size:14px;line-height:20px;margin:8px 0 20px}
+/* form */
+label.f{display:block;font-size:14px;line-height:20px;font-weight:600;margin-bottom:6px}
+.input{height:48px;border:1px solid var(--border);border-radius:8px;padding:0 12px;font-size:16px;display:flex;align-items:center;width:100%;background:var(--bg)}
+.input.focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+.input.err{border-color:var(--danger)}
+.ph{color:var(--subtle)}
+.ferr{color:var(--danger);font-size:12px;line-height:16px;margin-top:6px}
+.tabs{display:flex;border-bottom:1px solid var(--border);margin-top:16px}
+.tabs span{padding:10px 16px;font-size:14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent}
+.tabs span.on{color:var(--primary);border-color:var(--primary)}
+.ta{font-family:var(--mono);font-size:14px;line-height:22px;padding:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);min-height:240px}
+.count{text-align:right;font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:8px}
+/* markdown */
+.md{font-size:16px;line-height:26px;overflow-wrap:anywhere}
+.md h2{font-size:18px;line-height:26px;margin:20px 0 8px}
+.md p{margin:8px 0}
+.md ul{padding-left:20px;margin:8px 0}
+.md code{font-family:var(--mono);font-size:13px;background:var(--surface);padding:1px 4px;border-radius:4px}
+.md pre{background:var(--surface);border-radius:8px;padding:12px 16px;overflow-x:auto;margin:12px 0;position:relative}
+.md pre code{background:none;padding:0;font-size:14px;line-height:22px;white-space:pre;display:block;overflow-wrap:normal}
+.md pre .lang{position:absolute;top:6px;right:10px;font-family:var(--font);font-size:12px;color:var(--muted)}
+.kw{color:#7C3AED}.str{color:#15803D}.an{color:#B45309}
+.tblwrap{overflow-x:auto;margin:12px 0}
+.md table{border-collapse:collapse;font-size:14px;line-height:20px;white-space:nowrap}
+.md th,.md td{border:1px solid var(--border);padding:8px 12px;text-align:left}
+.md th{background:var(--surface)}
+/* AI cards */
+.ai{border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:16px}
+.ai .h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;margin-bottom:8px}
+.ai .h .spark{color:var(--primary)}
+.ai .h .sp{flex:1}
+.ai ul{padding-left:18px;font-size:14px;line-height:22px}
+.ai ul li+li{margin-top:4px}
+.sk{height:12px;border-radius:6px;background:var(--surface);margin-top:10px}
+.ai .note2{font-size:12px;color:var(--muted);margin-top:8px}
+.spin{width:16px;height:16px;border:2px solid var(--primary-soft);border-top-color:var(--primary);border-radius:50%;display:inline-block}
+.ai.warn{background:var(--warning-soft);border-color:#FDE68A}
+.ai.warn .h,.ai.warn p{color:var(--warning)}
+.ai p{font-size:14px;line-height:20px}
+.ai .gen{border-top:1px solid var(--border);margin-top:12px;padding-top:12px;display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:20px;color:var(--muted)}
+.ai .gen.err{color:var(--danger)}
+.ai .gen.warn{color:var(--warning)}
+.ai .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.detail-title{font-size:22px;line-height:30px;font-weight:700}
+/* quiz */
+.prog{height:4px;background:var(--surface)}
+.prog i{display:block;height:100%;background:var(--primary)}
+.q{font-size:18px;line-height:28px;font-weight:600}
+.opts{margin-top:20px;display:flex;flex-direction:column;gap:12px}
+.opt{min-height:48px;border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:24px}
+.opt .no{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--subtle);flex-shrink:0;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--muted)}
+.opt.sel{border-color:var(--primary);background:var(--primary-soft)}
+.opt.sel .no{background:var(--primary);border-color:var(--primary);color:#fff}
+.bottom{border-top:1px solid var(--border);padding:12px 16px 20px;display:flex;gap:8px;background:var(--bg);flex-shrink:0}
+.bottom .btn{flex:1;height:48px;font-size:16px}
+/* result */
+.score{text-align:center;padding:24px 16px 8px}
+.score .big{font-size:40px;line-height:48px;font-weight:700}
+.score .big small{font-size:22px;color:var(--muted)}
+.score p{color:var(--muted);font-size:14px;margin-top:4px}
+.ri{border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:12px}
+.ri .hd{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);font-weight:600}
+.ri .qq{font-size:16px;line-height:24px;font-weight:600;margin-top:8px}
+.ans{margin-top:10px;border-radius:8px;padding:8px 12px;font-size:14px;line-height:20px;display:flex;gap:8px}
+.ans b{flex-shrink:0;font-weight:600}
+.ans.mine{background:var(--danger-soft);color:var(--danger)}
+.ans.right{background:var(--success-soft);color:var(--success)}
+.ri .ev{margin-top:10px;border-left:3px solid var(--border);padding:2px 0 2px 10px;font-size:13px;line-height:20px;color:var(--muted)}
+.ri .ev b{display:block;font-size:12px;font-weight:600}
+.ri .ex{font-size:14px;line-height:22px;color:var(--muted);margin-top:10px}
+/* modal */
+.dim{position:absolute;inset:0;background:rgba(24,24,27,.45);display:flex;align-items:flex-end}
+.sheet{background:var(--bg);width:100%;border-radius:16px 16px 0 0;padding:24px 16px 24px}
+.sheet h3{font-size:18px;line-height:26px}
+.sheet p{color:var(--muted);font-size:14px;line-height:20px;margin:8px 0 20px}
+.sheet .acts{display:flex;gap:8px}
+.sheet .acts .btn{flex:1;height:48px}
+.btn.dangerfill{background:var(--danger);color:#fff}
+/* pc */
+.pcwrap{display:flex;gap:32px;max-width:1072px;margin:0 auto;padding:24px 16px}
+.pcmain{flex:1;min-width:0;max-width:720px}
+.pcside{width:320px;flex-shrink:0}
+.pcside .ai:first-child{margin-top:0}
+.pctop{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid var(--border)}
+.pctop .t{font-weight:700;font-size:18px}
+.pctop .sp{flex:1}
+.toast{position:absolute;left:16px;right:16px;bottom:24px;background:#27272A;color:#fff;border-radius:8px;padding:12px 16px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;max-width:1100px}
+.sw{border:1px solid #D4D4D8;border-radius:8px;overflow:hidden;background:#fff;font-size:12px;line-height:16px}
+.sw i{display:block;height:40px}
+.sw div{padding:8px}
+.sw code{font-family:var(--mono);color:var(--muted)}
+</style>
+</head>
+<body>
+
+<h1 class="page">study-note 화면 시안 v0.3</h1>
+<p class="lead">375px 휴대폰 화면을 기준으로 그리고 PC 화면 두 개를 덧붙였습니다. 규칙과 상태 정의는 docs/DESIGN.md에 있습니다. 내용은 예시 데이터입니다.</p>
+
+<!-- ============ 1. 로그인 · 목록 ============ -->
+<section class="group">
+<h2>1. 로그인과 목록</h2>
+<p>로그인 화면에 Gemini 무료 등급 고지를 넣었습니다. 목록은 태그 칩 필터, 최근 점수 배지, 빈 상태와 한도 초과 배너를 보여 줍니다.</p>
+<div class="row">
+
+<div>
+<div class="frame">
+  <div class="scroll pad" style="display:flex;flex-direction:column;justify-content:center">
+    <div style="text-align:center;margin-bottom:32px">
+      <div style="width:56px;height:56px;border-radius:14px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:26px;margin:0 auto 12px">✎</div>
+      <div style="font-size:22px;line-height:30px;font-weight:700">study-note</div>
+      <div style="font-size:14px;color:var(--muted)">쓰고, 바로 확인하는 공부 노트</div>
+    </div>
+    <div class="banner warn" style="margin-bottom:16px">다시 로그인해 주세요. 로그인하면 보던 화면으로 돌아가요.</div>
+    <label class="f">아이디</label>
+    <div class="input">seongchan</div>
+    <label class="f" style="margin-top:16px">비밀번호</label>
+    <div class="input focus"><span class="ph">비밀번호</span></div>
+    <button class="btn primary block lg" style="margin-top:24px">로그인</button>
+    <div class="banner info" style="margin-top:24px;font-size:12px;line-height:18px">
+      <span>ⓘ</span><span>AI 요약·퀴즈는 Gemini API 무료 등급을 써요. 무료 등급에 보낸 노트 내용은 구글 제품 개선에 쓰일 수 있으니 민감한 내용은 쓰지 마세요.</span>
+    </div>
+  </div>
+</div>
+<div class="cap">로그인 · 세션 만료로 돌아온 경우</div>
+</div>
+
+<div>
+<div class="frame">
+  <div class="top"><span class="t">study-note</span><span class="icon" aria-label="메뉴">☰</span></div>
+  <div class="usage">오늘 AI 12 / 50회</div>
+  <div class="chips">
+    <span class="chip">전체 <span class="n">14</span></span>
+    <span class="chip on">JPA <span class="n">5</span></span>
+    <span class="chip">PostgreSQL <span class="n">4</span></span>
+    <span class="chip">Spring <span class="n">3</span></span>
+    <span class="chip">Kotlin <span class="n">2</span></span>
+  </div>
+  <div class="scroll pad">
+    <div class="card note">
+      <h3>JPA 영속성 컨텍스트와 1차 캐시, 변경 감지(Dirty Checking)가 동작하는 순서 정리</h3>
+      <p>영속성 컨텍스트는 엔티티를 영구 저장하는 환경이다. EntityManager로 엔티티를 저장하거나 조회하면 1차 캐시에 보관하고…</p>
+      <div class="meta"><span class="badge tag">JPA</span><span class="badge tag">Spring</span><span class="sp"></span><span>어제</span><span class="badge score">4/5</span></div>
+    </div>
+    <div class="card note">
+      <h3>N+1 문제와 fetch join</h3>
+      <p>연관 엔티티를 지연 로딩으로 조회할 때 목록 1번 + 각 항목마다 1번씩 쿼리가 나가는 문제. 해결은 fetch join 또는 @EntityGraph…</p>
+      <div class="meta"><span class="badge tag">JPA</span><span class="sp"></span><span>3일 전</span><span class="badge score">5/5</span></div>
+    </div>
+    <div class="card note">
+      <h3>트랜잭션 전파 속성 REQUIRED vs REQUIRES_NEW</h3>
+      <p>@Transactional의 propagation 기본값은 REQUIRED. 이미 트랜잭션이 있으면 참여하고 없으면 새로 만든다…</p>
+      <div class="meta"><span class="badge tag">JPA</span><span class="badge tag">Spring</span><span class="sp"></span><span>12월 1일</span></div>
+    </div>
+    <div class="card note">
+      <h3>낙관적 락과 @Version</h3>
+      <p>충돌이 드물다고 보고 커밋 시점에 버전을 비교한다. 실패하면 OptimisticLockException…</p>
+      <div class="meta"><span class="badge tag">JPA</span><span class="sp"></span><span>11월 28일</span><span class="badge score">2/5</span></div>
+    </div>
+  </div>
+  <div class="fab" aria-label="새 노트">+</div>
+</div>
+<div class="cap">목록 · JPA 태그 선택</div>
+</div>
+
+<div>
+<div class="frame">
+  <div class="top"><span class="t">study-note</span><span class="icon">☰</span></div>
+  <div class="scroll">
+    <div class="pad" style="padding-bottom:0"><div class="banner warn"><span>⚠</span><span>오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요. 노트 쓰기와 퀴즈 풀기는 계속 돼요.</span></div></div>
+    <div class="empty">
+      <div class="ill">📝</div>
+      <h3>첫 노트를 써 보세요</h3>
+      <p>저장하면 AI가 요약과 복습 퀴즈를<br>만들어 줘요.</p>
+      <button class="btn primary lg">새 노트 쓰기</button>
+    </div>
+  </div>
+</div>
+<div class="cap">목록 · 빈 상태 + AI 한도 초과 배너</div>
+</div>
+
+</div>
+</section>
+
+<!-- ============ 2. 작성 · 상세 ============ -->
+<section class="group">
+<h2>2. 작성과 상세</h2>
+<p>작성은 쓰기/미리보기 탭과 글자 수. 상세는 요약·퀴즈 카드를 본문보다 위에 두고, AI 상태를 카드 안에서만 보여 줍니다. 코드 블록과 표는 블록 안에서만 가로 스크롤됩니다.</p>
+<div class="row">
+
+<div>
+<div class="frame">
+  <div class="top"><span class="icon">←</span><span class="center">노트 수정</span><button class="btn ghost">저장</button></div>
+  <div class="scroll pad">
+    <label class="f">제목</label>
+    <div class="input">JPA 영속성 컨텍스트와 1차 캐시</div>
+    <label class="f" style="margin-top:16px">태그</label>
+    <div class="input" style="gap:6px;height:auto;min-height:48px;padding:8px 12px;flex-wrap:wrap">
+      <span class="chip" style="height:28px">JPA ×</span><span class="chip" style="height:28px">Spring ×</span><span class="ph" style="font-size:14px">태그 입력 후 Enter</span>
+    </div>
+    <div class="tabs"><span class="on">쓰기</span><span>미리보기</span></div>
+<div class="ta">## 영속성 컨텍스트
+엔티티를 영구 저장하는 환경. `EntityManager`로 저장·조회하면 1차 캐시에 보관한다.
+
+```kotlin
+val member = em.find(Member::class.java, 1L)
+member.name = "변경"  // 변경 감지
+```
+
+- 같은 트랜잭션 안에서 같은 id 조회는 1차 캐시에서 반환
+- flush 시점에 스냅샷과 비교해 UPDATE</div>
+    <div class="count">3,214 / 20,000</div>
+    <button class="btn danger block" style="margin-top:24px">노트 삭제</button>
+  </div>
+</div>
+<div class="cap">작성/수정 · 쓰기 탭</div>
+</div>
+
+<div>
+<div class="frame">
+  <div class="top"><span class="icon">←</span><span class="t" style="font-size:16px"></span><span class="icon" aria-label="수정">✎</span><span class="icon" aria-label="더보기">⋯</span></div>
+  <div class="scroll pad">
+    <div class="detail-title">JPA 영속성 컨텍스트와 1차 캐시</div>
+    <div class="meta" style="margin-top:8px"><span class="badge tag">JPA</span><span class="badge tag">Spring</span><span class="sp"></span><span>방금 수정</span></div>
+    <div class="ai" aria-live="polite">
+      <div class="h"><span class="spark">✦</span>AI 요약<span class="sp"></span><span class="spin"></span></div>
+      <div class="sk" style="width:92%"></div><div class="sk" style="width:80%"></div><div class="sk" style="width:64%"></div>
+      <div class="note2">노트가 바뀌어 요약을 다시 만들고 있어요</div>
+    </div>
+    <div class="ai">
+      <div class="h"><span class="spark">✦</span>복습 퀴즈 · 5문항<span class="sp"></span><span class="badge warn">오래됨</span></div>
+      <p style="color:var(--muted)">노트가 바뀌어 퀴즈가 예전 내용 기준이에요.</p>
+      <div class="acts"><button class="btn secondary">퀴즈 다시 만들기</button><button class="btn ghost">그대로 풀기</button></div>
+      <div class="note2">최근 4/5 · 어제 · 오늘 다시 만들기 8번 남음</div>
+    </div>
+    <div class="md" style="margin-top:8px">
+      <h2>영속성 컨텍스트</h2>
+      <p>엔티티를 영구 저장하는 환경. <code>EntityManager</code>로 저장·조회하면 1차 캐시에 보관한다.</p>
+<pre><span class="lang">kotlin</span><code><span class="kw">val</span> member = em.find(Member::<span class="kw">class</span>.java, 1L)  <span class="an">// 1차 캐시 없으면 SELECT</span>
+member.name = <span class="str">"변경"</span>  <span class="an">// 트랜잭션 커밋 시 변경 감지로 UPDATE</span></code></pre>
+      <div class="tblwrap"><table><tr><th>상태</th><th>설명</th><th>em 메서드</th></tr><tr><td>비영속</td><td>new로 만든 객체</td><td>-</td></tr><tr><td>영속</td><td>영속성 컨텍스트가 관리</td><td>persist, find</td></tr><tr><td>준영속</td><td>관리에서 분리</td><td>detach, clear</td></tr></table></div>
+    </div>
+  </div>
+</div>
+<div class="cap">상세 · 요약 다시 생성 중 + 퀴즈 오래됨</div>
+</div>
+
+<div>
+<div class="frame">
+  <div class="top"><span class="icon">←</span><span class="t"></span><span class="icon">✎</span><span class="icon">⋯</span></div>
+  <div class="scroll pad">
+    <div class="detail-title">N+1 문제와 fetch join</div>
+    <div class="meta" style="margin-top:8px"><span class="badge tag">JPA</span><span class="sp"></span><span>3일 전</span></div>
+    <div class="ai">
+      <div class="h"><span class="spark">✦</span>AI 요약</div>
+      <ul>
+        <li>지연 로딩 연관 엔티티를 목록에서 접근하면 목록 1번 + 항목 수만큼 추가 쿼리가 나간다.</li>
+        <li><code style="font-family:var(--mono);font-size:13px;background:var(--surface);padding:1px 4px;border-radius:4px">join fetch</code>로 한 번에 가져오면 해결된다.</li>
+        <li>컬렉션 fetch join은 페이징과 함께 쓰면 메모리에서 페이징한다.</li>
+      </ul>
+    </div>
+    <div class="ai">
+      <div class="h"><span class="spark">✦</span>복습 퀴즈 · 5문항<span class="sp"></span><span class="badge warn">오래됨</span></div>
+      <button class="btn secondary block">지금 퀴즈 풀기</button>
+      <div class="note2">최근 3/5 · 3일 전</div>
+      <div class="gen" aria-live="polite"><span class="spin" style="flex-shrink:0;margin-top:2px"></span><span>새 5문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요.</span></div>
+    </div>
+    <div class="ai">
+      <div class="h"><span class="spark">✦</span>복습 퀴즈 · 5문항</div>
+      <button class="btn primary block">퀴즈 풀기</button>
+      <div class="gen warn"><span>⚠</span><span>오늘 AI 사용량을 다 썼어요. 오후 5시에 새 퀴즈를 만들 수 있어요.</span></div>
+    </div>
+    <div class="ai" style="border-color:#FECACA;background:var(--danger-soft)">
+      <div class="h" style="color:var(--danger)">요약을 만들지 못했어요</div>
+      <p style="color:var(--danger)">AI가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.</p>
+      <div class="acts"><button class="btn secondary">다시 생성</button></div>
+    </div>
+    <p class="note2" style="font-size:12px;color:var(--muted);margin-top:12px">↑ 퀴즈 카드 두 개와 실패 카드는 상태 예시(실제로는 카드 하나씩)</p>
+  </div>
+</div>
+<div class="cap">상세 · 이전 퀴즈 + 새 퀴즈 만드는 중 / 이전 퀴즈 + 한도 초과 / 요약 실패</div>
+</div>
+
+</div>
+</section>
+
+<!-- ============ 3. 퀴즈 · 결과 ============ -->
+<section class="group">
+<h2>3. 퀴즈와 결과</h2>
+<p>한 문항씩, 진행 2/5와 막대, 보기 48px 이상, 하단 고정 이전/다음. 정답은 결과에서 한꺼번에 보여 줍니다. 맞음/틀림은 색 + 아이콘 + 글자로 구분합니다.</p>
+<div class="row">
+
+<div>
+<div class="frame">
+  <div class="top"><span class="icon" aria-label="닫기">✕</span><span class="center">2 / 5</span><span style="width:44px"></span></div>
+  <div class="prog"><i style="width:40%"></i></div>
+  <div style="padding:12px 16px 0"><div class="banner info" aria-live="polite" style="font-size:13px;line-height:18px"><span>✦</span><span style="flex:1">새 퀴즈가 준비됐어요. 이 퀴즈를 제출한 뒤 결과 화면에서 풀 수 있어요.</span><span aria-label="닫기">✕</span></div></div>
+  <div class="scroll pad" style="padding-top:20px">
+    <div class="q">같은 트랜잭션에서 <code style="font-family:var(--mono);font-size:15px;background:var(--surface);padding:1px 4px;border-radius:4px">em.find(Member::class.java, 1L)</code>를 두 번 호출하면 어떻게 되나요?</div>
+    <div class="opts" role="radiogroup">
+      <div class="opt"><span class="no">1</span><span>SELECT 쿼리가 두 번 나간다</span></div>
+      <div class="opt sel" role="radio" aria-checked="true"><span class="no">2</span><span>첫 호출만 SELECT하고 두 번째는 1차 캐시에서 같은 객체를 반환한다</span></div>
+      <div class="opt"><span class="no">3</span><span>두 번째 호출은 새 객체를 만들어 반환한다</span></div>
+      <div class="opt"><span class="no">4</span><span>flush가 먼저 실행된 뒤 다시 조회한다</span></div>
+    </div>
+  </div>
+  <div class="bottom"><button class="btn secondary">이전</button><button class="btn primary">다음</button></div>
+</div>
+<div class="cap">퀴즈 · 2번 문항 답 고름 + 풀던 중 새 퀴즈 준비됨</div>
+</div>
+
+<div>
+<div class="frame">
+  <div class="top"><span class="icon">✕</span><span class="center">결과</span><span style="width:44px"></span></div>
+  <div class="scroll">
+    <div class="score"><div class="big">4 <small>/ 5</small></div><p>거의 다 맞았어요</p></div>
+    <div style="padding:0 16px"><div class="banner info" style="font-size:13px;line-height:18px"><span>✦</span><span>새 퀴즈가 준비됐어요. 바뀐 노트 내용으로 만든 5문항이에요.</span></div></div>
+    <div class="pad" style="padding-top:8px">
+      <div class="ri">
+        <div class="hd">1번 <span class="badge ok">✓ 맞음</span></div>
+        <div class="qq">영속성 컨텍스트를 관리하는 객체는?</div>
+        <div class="ans right"><b>✓ 정답</b><span>EntityManager</span></div>
+      </div>
+      <div class="ri">
+        <div class="hd">3번 <span class="badge bad">✕ 틀림</span></div>
+        <div class="qq">변경 감지(Dirty Checking)로 UPDATE가 실행되는 시점은?</div>
+        <div class="ans mine"><b>✕ 내 답</b><span>엔티티 필드 값을 바꾼 즉시</span></div>
+        <div class="ans right"><b>✓ 정답</b><span>flush 시점(보통 트랜잭션 커밋 직전)</span></div>
+        <div class="ex">flush 때 1차 캐시의 스냅샷과 현재 엔티티를 비교해 바뀐 엔티티에 대해 UPDATE를 쓰기 지연 저장소에 넣고 DB로 보낸다.</div>
+        <div class="ev"><b>노트 근거</b>flush 시점에 스냅샷과 비교해 UPDATE</div>
+      </div>
+    </div>
+  </div>
+  <div class="bottom"><button class="btn secondary">노트로</button><button class="btn primary">새 퀴즈 풀기</button></div>
+</div>
+<div class="cap">결과 · 4/5, 틀린 문항 해설, 새 퀴즈 준비됨</div>
+</div>
+
+<div>
+<div class="frame">
+  <div class="top"><span class="icon">✕</span><span class="center">3 / 5</span><span style="width:44px"></span></div>
+  <div class="prog"><i style="width:60%"></i></div>
+  <div class="scroll pad" style="padding-top:24px">
+    <div class="q">변경 감지로 UPDATE가 실행되는 시점은?</div>
+    <div class="opts"><div class="opt"><span class="no">1</span><span>엔티티 필드 값을 바꾼 즉시</span></div><div class="opt"><span class="no">2</span><span>flush 시점</span></div></div>
+  </div>
+  <div class="dim"><div class="sheet">
+    <h3>퀴즈를 그만할까요?</h3>
+    <p>지금까지 고른 답은 저장되지 않아요.</p>
+    <div class="acts"><button class="btn secondary">계속 풀기</button><button class="btn dangerfill">나가기</button></div>
+  </div></div>
+</div>
+<div class="cap">퀴즈 · 나가기 경고</div>
+</div>
+
+</div>
+</section>
+
+<!-- ============ 4. PC ============ -->
+<section class="group">
+<h2>4. PC (1024px 이상)</h2>
+<p>상세는 본문 720px + 오른쪽 사이드 320px에 요약·퀴즈 카드를 고정합니다.</p>
+<div class="frame pc">
+  <div class="pctop"><span class="t">study-note</span><span class="sp"></span><span style="font-size:12px;color:var(--muted)">오늘 AI 12 / 50회</span><button class="btn primary">+ 새 노트</button><span class="icon">☰</span></div>
+  <div class="scroll">
+  <div class="pcwrap">
+    <div class="pcmain">
+      <div style="font-size:14px;color:var(--muted);margin-bottom:8px">← 목록</div>
+      <div style="display:flex;align-items:flex-start;gap:8px"><div class="detail-title" style="flex:1">JPA 영속성 컨텍스트와 1차 캐시</div><button class="btn secondary">✎ 수정</button><span class="icon">⋯</span></div>
+      <div class="meta" style="margin-top:8px"><span class="badge tag">JPA</span><span class="badge tag">Spring</span><span>· 어제 수정</span></div>
+      <div class="md" style="margin-top:16px">
+        <h2>영속성 컨텍스트</h2>
+        <p>엔티티를 영구 저장하는 환경. <code>EntityManager</code>로 저장·조회하면 1차 캐시에 보관한다. 같은 트랜잭션 안에서 같은 id로 조회하면 DB에 가지 않고 1차 캐시에서 같은 객체를 반환해 동일성(==)이 보장된다.</p>
+<pre><span class="lang">kotlin</span><code><span class="an">@Transactional</span>
+<span class="kw">fun</span> rename(id: Long, name: String) {
+    <span class="kw">val</span> member = memberRepository.findById(id).orElseThrow()
+    member.name = name  <span class="an">// save() 호출 없이 커밋 시 UPDATE</span>
+}</code></pre>
+        <h2>변경 감지</h2>
+        <ul><li>flush 시점에 스냅샷과 비교</li><li>바뀐 엔티티만 UPDATE SQL 생성</li><li>기본은 모든 필드 UPDATE, <code>@DynamicUpdate</code>로 바뀐 필드만</li></ul>
+      </div>
+    </div>
+    <div class="pcside">
+      <div class="ai">
+        <div class="h"><span class="spark">✦</span>AI 요약</div>
+        <ul><li>영속성 컨텍스트는 엔티티를 관리하는 1차 캐시다.</li><li>같은 트랜잭션에서 같은 id 조회는 같은 객체를 돌려준다.</li><li>커밋 직전 flush에서 변경 감지로 UPDATE가 실행된다.</li></ul>
+      </div>
+      <div class="ai">
+        <div class="h"><span class="spark">✦</span>복습 퀴즈 · 5문항</div>
+        <button class="btn primary block lg" style="margin-top:4px">퀴즈 풀기</button>
+        <div class="note2" style="text-align:center">최근 4/5 · 어제 · <span style="color:var(--primary)">결과 보기</span></div>
+      </div>
+    </div>
+  </div>
+  </div>
+</div>
+<div class="cap">PC 상세 · 퀴즈 준비됨</div>
+</section>
+
+<!-- ============ 5. tokens ============ -->
+<section class="group">
+<h2>5. 색 토큰</h2>
+<p>대비는 흰 배경 기준(soft 배경 위 글자는 해당 soft 배경 기준). 모두 4.5:1 이상.</p>
+<div class="legend">
+  <div class="sw"><i style="background:#18181B"></i><div>text<br><code>#18181B</code> 17.7:1</div></div>
+  <div class="sw"><i style="background:#52525B"></i><div>text-muted<br><code>#52525B</code> 7.7:1</div></div>
+  <div class="sw"><i style="background:#71717A"></i><div>text-subtle<br><code>#71717A</code> 4.8:1</div></div>
+  <div class="sw"><i style="background:#2F5BD3"></i><div>primary<br><code>#2F5BD3</code> 5.9:1</div></div>
+  <div class="sw"><i style="background:#EEF2FF"></i><div>primary-soft<br><code>#EEF2FF</code></div></div>
+  <div class="sw"><i style="background:#15803D"></i><div>success<br><code>#15803D</code> 4.8:1</div></div>
+  <div class="sw"><i style="background:#B91C1C"></i><div>danger<br><code>#B91C1C</code> 5.9:1</div></div>
+  <div class="sw"><i style="background:#92400E"></i><div>warning<br><code>#92400E</code> 6.8:1</div></div>
+  <div class="sw"><i style="background:#F4F4F5"></i><div>surface<br><code>#F4F4F5</code></div></div>
+  <div class="sw"><i style="background:#E4E4E7"></i><div>border<br><code>#E4E4E7</code></div></div>
+</div>
+</section>
+
+</body>
+</html>
