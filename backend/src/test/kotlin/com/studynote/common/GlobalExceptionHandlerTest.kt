@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
+import org.springframework.web.server.ResponseStatusException
 
 class GlobalExceptionHandlerTest {
     private val handler = GlobalExceptionHandler()
@@ -42,5 +43,32 @@ class GlobalExceptionHandlerTest {
         assertThat(res.statusCode).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
         assertThat(res.body!!.error.meta).containsEntry("reason", "DAILY")
         assertThat(res.body!!.error.fields).isNull()
+    }
+
+    @Test
+    fun `ResponseStatusException 은 상태를 그대로 두고 reason 은 응답에 넣지 않는다`() {
+        val request =
+            mockk<HttpServletRequest> {
+                every { method } returns "GET"
+                every { requestURI } returns "/api/x"
+            }
+
+        val notFound = handler.handleStatus(ResponseStatusException(HttpStatus.NOT_FOUND, "secret"), request)
+        assertThat(notFound.statusCode).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(notFound.body!!.error.code).isEqualTo("NOT_FOUND")
+        assertThat(notFound.body!!.error.message).doesNotContain("secret")
+
+        val unavailable = handler.handleStatus(ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE), request)
+        assertThat(unavailable.statusCode).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        assertThat(unavailable.body!!.error.code).isEqualTo("INTERNAL")
+    }
+
+    @Test
+    fun `forStatus 는 전용 코드가 있으면 그 코드, 나머지 4xx 는 VALIDATION, 5xx 는 INTERNAL`() {
+        assertThat(ErrorCode.forStatus(HttpStatus.METHOD_NOT_ALLOWED)).isEqualTo(ErrorCode.METHOD_NOT_ALLOWED)
+        assertThat(ErrorCode.forStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)).isEqualTo(ErrorCode.UNSUPPORTED_MEDIA_TYPE)
+        assertThat(ErrorCode.forStatus(HttpStatus.UNAUTHORIZED)).isEqualTo(ErrorCode.UNAUTHENTICATED)
+        assertThat(ErrorCode.forStatus(HttpStatus.CONFLICT)).isEqualTo(ErrorCode.VALIDATION)
+        assertThat(ErrorCode.forStatus(HttpStatus.BAD_GATEWAY)).isEqualTo(ErrorCode.INTERNAL)
     }
 }
