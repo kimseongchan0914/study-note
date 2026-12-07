@@ -1,8 +1,9 @@
-# study-note 디자인 (v0.2)
+# study-note 디자인 (v0.3)
 
 작성: Chloe · 2026-12-07 · 근거: docs/PRD.md v1.0, Iris AI 설계 · 상태: 설계 회의 확정 API(v1.0) 반영
 
 변경
+- v0.3: Sean 리뷰 반영. 한도 초과에서 한도가 풀리면 버튼 표시, 시각은 resetAt 기준, 마크다운 sanitize 필수·순서, 결과 화면 "이 퀴즈 다시 풀기" 삭제, 요청 시점 429는 카드 상태를 바꾸지 않는 안내 줄, 버튼별 요청과 재생성 횟수 표시 위치, 풀이 중 문항 고정, 결과 경로 noteId 불일치 처리.
 - v0.2: 퀴즈 카드를 `quiz` + `quizGeneration` 조합으로 다시 정의, 풀이 중 새 퀴즈 알림, 생성 중 문항 수, 목록 한도 배너, 태그 자동완성, 글자 수 UTF-16 기준.
 - v0.1: 초안.
 시안: [docs/design/mockups.html](design/mockups.html) (브라우저로 열면 375px 휴대폰 화면과 PC 화면이 나란히 보인다)
@@ -81,8 +82,8 @@
 |---|---|
 | 생성 중(PENDING) | 제목 "AI 요약" + 줄 스켈레톤 3개 + "요약을 만들고 있어요" (3초마다 다시 확인) |
 | 완료(DONE) | 3~5개 항목(마크다운 렌더러) |
-| 실패(FAILED) | 오류 톤 "요약을 만들지 못했어요" + failReason 문구(4장 표) + "다시 생성" 버튼 |
-| 한도 초과(LIMITED) | 경고 톤 "오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 만들 수 있어요." 버튼 없음 |
+| 실패(FAILED) | 오류 톤 "요약을 만들지 못했어요" + failReason 문구(4장 표) + "다시 생성" 버튼(`POST …/summary/regenerate`, 재생성 횟수에 셈) |
+| 한도 초과(LIMITED) | 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 다시 만들 수 있어요." 한도가 아직 막혀 있으면(`usage.blocked == true`) 버튼 없음. 풀렸으면(`blocked == false`, 또는 지금이 `resetAt` 이후) 문구를 "이제 다시 만들 수 있어요"로 바꾸고 "다시 생성" 버튼을 보인다(서버는 저절로 다시 만들지 않으므로). |
 | 설정 오류 | "AI 설정에 문제가 있어요" (버튼 없음) |
 
 - 퀴즈 카드: API의 `quiz`(지금 풀 수 있는 퀴즈, 없으면 null)와 `quizGeneration.status`(IDLE·GENERATING·FAILED·LIMITED)를 조합한다. 카드는 위쪽 "풀기 영역"과 아래쪽 "만들기 상태 줄" 두 부분으로 나눈다. 풀기 영역은 `quiz`만 보고, 상태 줄은 `quizGeneration`만 본다.
@@ -91,17 +92,19 @@
 |---|---|---|---|
 | null | IDLE | "{expectedQuestionCount}문항 퀴즈" + 주 버튼 "퀴즈 풀기"(누르면 생성 시작) | 없음 |
 | null | GENERATING | 버튼 없음 | 스피너 + "{n}문항을 만들고 있어요 (최대 30초)" |
-| null | FAILED | 버튼 없음 | 오류 톤 failReason 문구 + "다시 시도" |
-| null | LIMITED | 버튼 없음 | 경고 톤 한도 문구(4장) |
+| null | FAILED | 버튼 없음 | 오류 톤 failReason 문구 + "다시 시도"(`POST …/quiz {regenerate:false}`, 횟수에 안 셈) |
+| null | LIMITED | 버튼 없음 | `blocked == true`: 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 퀴즈를 만들 수 있어요." 버튼 없음. `blocked == false`(또는 `resetAt` 이후): "이제 퀴즈를 만들 수 있어요" + "퀴즈 만들기"(`{regenerate:false}`, 횟수에 안 셈) |
 | 있음, stale=false | IDLE | 주 버튼 "퀴즈 풀기" + "최근 4/5 · 어제"(누르면 그 결과) | 없음 |
-| 있음, stale=true | IDLE | 경고 배지 "오래됨" + "노트가 바뀌어 퀴즈가 예전 내용 기준이에요" + 보조 "퀴즈 다시 만들기" + 텍스트 버튼 "그대로 풀기" | 없음 |
+| 있음, stale=true | IDLE | 경고 배지 "오래됨" + "노트가 바뀌어 퀴즈가 예전 내용 기준이에요" + 보조 "퀴즈 다시 만들기"(`{regenerate:true}`, 횟수에 셈) + 텍스트 버튼 "그대로 풀기" | 없음 |
 | 있음 | GENERATING | 보조 버튼 "지금 퀴즈 풀기"(오래됨 배지 유지) | 스피너 + "새 {n}문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요." |
-| 있음 | FAILED | 위 IDLE 행과 같음 | 오류 톤 "새 퀴즈를 만들지 못했어요" + failReason 문구 + "다시 시도" |
-| 있음 | LIMITED | 위 IDLE 행과 같음 | 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 새 퀴즈를 만들 수 있어요." |
+| 있음 | FAILED | 위 IDLE 행과 같음 | 오류 톤 "새 퀴즈를 만들지 못했어요" + failReason 문구 + "다시 시도"(`{regenerate:true}`, 횟수에 셈) |
+| 있음 | LIMITED | 위 IDLE 행과 같음 | `blocked == true`: 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 새 퀴즈를 만들 수 있어요." 버튼 없음. `blocked == false`(또는 `resetAt` 이후): "이제 새 퀴즈를 만들 수 있어요" + "다시 시도"(`{regenerate:true}`, 횟수에 셈) |
 
 - 상태 줄은 카드 안 구분선 아래 한 줄(휴대폰에서 두 줄까지)로 두고, 풀기 영역의 버튼 위치는 상태와 상관없이 고정한다(레이아웃이 튀지 않게).
 - 생성 중 문구의 문항 수는 `expectedQuestionCount`(3 또는 5)를 쓴다.
-- 다시 생성/다시 만들기 버튼 아래에 "오늘 다시 만들기 {regenLimit-regenUsed}번 남음"(요약·퀴즈 합산, 기본 10)을 작게 표시. 0이면 버튼 비활성 + "오늘 다시 만들기를 다 썼어요".
+- 남은 횟수 표시: 재생성 횟수에 세는 버튼(요약 "다시 생성" 전부, 퀴즈 `{regenerate:true}` 버튼인 "퀴즈 다시 만들기"와 quiz가 있을 때의 "다시 시도") 바로 아래에만 "오늘 다시 만들기 {regenLimit-regenUsed}번 남음"(요약·퀴즈 합산, 기본 10)을 작게 붙인다. 횟수에 안 세는 버튼(첫 "퀴즈 풀기", quiz가 null일 때의 "다시 시도"·"퀴즈 만들기")에는 붙이지 않는다. 남은 횟수가 0이면 세는 버튼만 비활성 + "오늘 다시 만들기를 다 썼어요".
+- `{시각}`은 항상 `resetAt`을 한국 시간으로 바꾼 값("오후 5시", 서머타임 기간 "오후 4시")이다. 문구에 시각을 고정해 쓰지 않는다.
+- 한도가 풀렸는지는 상세 진입 때 읽는 `GET /api/ai/usage`로 판단하고, 화면을 열어 둔 채 `resetAt`이 지나면 usage를 한 번 다시 읽는다.
 - 폴링: `summary.status == PENDING` 또는 `quizGeneration.status == GENERATING`인 동안만 3초마다 상세·퀴즈 상태를 다시 읽는다. 퀴즈 생성은 비동기라 상세를 나갔다 와도 생성 중 카드가 이어서 보인다.
 - 삭제: 확인 모달 "이 노트와 요약·퀴즈·점수 기록이 모두 지워져요" 삭제 / 취소. 삭제 후 목록 + 토스트 "노트를 지웠어요".
 
@@ -113,20 +116,26 @@
 - 키보드(PC): 1~4로 보기 선택, Enter로 다음, ←로 이전.
 - 상태: 문제 불러오는 중(스켈레톤), 제출 중(제출 버튼 스피너), 제출 실패(토스트 + 고른 답 유지), 나가기 경고("푼 답이 저장되지 않아요. 나갈까요?").
 - 풀던 중 새 퀴즈 생성이 끝나면(퀴즈 화면은 GENERATING 동안 3초 폴링): 풀던 퀴즈는 바꾸지 않는다. 진행 막대 바로 아래에 정보 톤 배너 한 줄 "새 퀴즈가 준비됐어요. 이 퀴즈를 제출한 뒤 결과 화면에서 풀 수 있어요."를 띄운다(닫기 ×, `aria-live="polite"`). 토스트는 쓰지 않는다(4초 뒤 사라지면 놓침). 생성이 실패·한도로 끝나면 풀이 중에는 알리지 않고 상세에서만 보인다.
+- 풀이 중에 쓰는 문항은 퀴즈를 시작할 때 화면 상태(예: `useState`)에 따로 복사해 둔 것이다. GENERATING 폴링으로 TanStack Query 캐시의 `quiz`가 새 퀴즈로 바뀌어도 풀던 문항·quizId는 바뀌지 않고, 캐시의 `quiz.id`가 시작 때 id와 달라지면 위 배너만 띄운다. 제출은 시작 때 quizId로 한다.
 - PC: 본문 폭 640px 가운데, 하단 바도 같은 폭.
 
 ### 3.6 결과
 - 위: 큰 점수 "4 / 5"와 한 줄("잘했어요" 5/5, "거의 다 맞았어요" 4, 그 아래는 "노트를 다시 읽어 볼까요?").
 - 문항별 카드(전부 펼침): 번호와 맞음/틀림 배지, 질문, 내 답(틀렸으면 오류 톤 + ✕), 정답(성공 톤 + ✓), 해설, "노트 근거"(evidence 인용, 왼쪽 세로선 인용 스타일, 보조 글자색). 근거를 보여 주면 AI가 노트에 없는 내용을 지어냈는지 오너가 바로 확인할 수 있다. 색만으로 구분하지 않고 아이콘과 "내 답"/"정답" 글자를 함께 쓴다.
 - 하단 고정 바: "노트로"(보조) / "다시 풀기"(주).
-- 결과를 보는 퀴즈보다 새 퀴즈가 있으면(풀던 중 새 퀴즈가 생김, 또는 결과의 quizId가 현재 `quiz.id`와 다름): 점수 아래에 정보 배너 "새 퀴즈가 준비됐어요"를 두고 하단 바를 "이 퀴즈 다시 풀기"(보조) / "새 퀴즈 풀기"(주)로 바꾼다. "노트로"는 상단 바 닫기로 대신한다.
+- 결과를 보는 퀴즈보다 새 퀴즈가 있으면(결과의 quizId가 `GET /api/notes/{noteId}/quiz`의 현재 `quiz.id`와 다름): 점수 아래에 정보 배너 "새 퀴즈가 준비됐어요"를 두고 하단 바를 "노트로"(보조) / "새 퀴즈 풀기"(주)로 바꾼다. 이전 퀴즈를 다시 푸는 버튼은 두지 않는다(이전 퀴즈 문항을 받는 API가 없음).
+- 경로의 `:id`와 결과의 `noteId`가 다르면 `/notes/{noteId}/quiz/result/{attemptId}`로 바꿔 이동한다(history replace). 결과가 없으면(404) "결과를 찾을 수 없어요" + "노트로".
 
 ## 4. 공통 상태 패턴
 
 - 스켈레톤: 300ms 안에 끝나는 요청엔 보이지 않게 300ms 뒤부터 표시.
 - 토스트: 화면 아래(휴대폰은 하단 고정 바 위), 4초 뒤 사라짐. 저장·삭제 성공과 일시 오류에만 쓴다.
-- AI 한도 초과 배너(목록 위, 경고 톤): "오늘 AI 사용량을 다 썼어요. 오후 5시(서머타임 기간 오후 4시)에 다시 쓸 수 있어요. 노트 쓰기와 퀴즈 풀기는 계속 돼요." 시각은 서버의 resetAt을 한국 시간으로 바꿔 보여 준다.
-- AI 오류는 두 경로로 온다. 생성 요청 순간 이미 막혀 있으면 HTTP 429 `AI_LIMIT_REACHED`(meta.reason, meta.resetAt) → 해당 카드를 한도 초과 상태로 바꾼다. 생성 도중 실패하면 카드의 status(FAILED|LIMITED)와 failReason으로 온다. 두 경우 모두 같은 카드 상태·문구로 보여 준다.
+- AI 한도 초과 배너(목록 위, 경고 톤): "오늘 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요. 노트 쓰기와 퀴즈 풀기는 계속 돼요." {시각}은 `resetAt`을 한국 시간으로 바꾼 값(오후 5시, 서머타임 기간 오후 4시).
+- AI 오류는 두 경로로 온다.
+  - 생성 요청 순간 이미 막혀 있으면 HTTP 429 `AI_LIMIT_REACHED`(meta.reason, meta.resetAt). 이때 서버의 요약·퀴즈 상태는 바뀌지 않는다. 화면도 카드 상태를 바꾸지 않고, 누른 버튼이 있는 카드 안에 경고 톤 안내 줄만 잠깐(그 화면에 있는 동안, 새로고침·폴링하면 사라짐) 보인다. 기존 요약·퀴즈와 버튼은 그대로 둔다.
+    - reason DAILY·PROVIDER: "오늘 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요." 그리고 usage를 다시 읽어 남은 횟수 표시를 갱신한다.
+    - reason REGEN: "오늘 다시 만들기를 다 썼어요. {시각}에 다시 쓸 수 있어요." 세는 버튼만 비활성으로 바꾼다.
+  - 생성 도중 실패하면 카드의 status(FAILED|LIMITED)와 failReason으로 오고, 3.4 표의 카드 상태로 보여 준다.
 - AI 사용량은 `GET /api/ai/usage`(used, limit, regenUsed, regenLimit, resetAt, blocked, blockedReason)로 목록·상세 진입 때 읽는다.
 - 오류 문구는 오류 코드별로 고정한다.
 
@@ -220,7 +229,8 @@ Tailwind `theme.extend`에 아래 이름으로 넣는다. 대비는 흰 배경(�
 
 ## 8. 마크다운 표시
 
-- 라이브러리: `react-markdown` + `remark-gfm`(표·체크박스) + 구문 강조 하나(`rehype-highlight`, 언어는 kotlin·java·sql·yaml·json·bash·typescript만 등록해 번들을 줄인다). 원본 HTML은 렌더하지 않는다(`rehype-raw` 쓰지 않음, 필요하면 `rehype-sanitize`).
+- 라이브러리: `react-markdown` + `remark-gfm`(표·체크박스) + 구문 강조 하나(`rehype-highlight`, 언어는 kotlin·java·sql·yaml·json·bash·typescript만 등록해 번들을 줄인다). 플러그인 순서는 반드시 `remark-gfm` → `rehype-sanitize`(기본 스키마) → `rehype-highlight`다(ARCHITECTURE.md와 같음). `rehype-sanitize`는 선택이 아니라 필수이고, 원본 HTML은 렌더하지 않는다(`rehype-raw` 금지).
+- 링크: 모두 `target="_blank" rel="noopener noreferrer"`, `primary` 색 + 밑줄.
 - 코드 블록: `surface` 배경, 모서리 8px, 안쪽 12px 16px, `overflow-x: auto`, 줄바꿈 안 함. 오른쪽 위 언어 이름(캡션). 복사 버튼은 다음 버전.
 - 인라인 코드: `surface` 배경, 13px, 좌우 4px, 모서리 4px, `overflow-wrap: anywhere`.
 - 표: 감싸는 div에 `overflow-x: auto`, 셀 안쪽 8px 12px, 머리줄 `surface`.
@@ -242,7 +252,7 @@ Tailwind `theme.extend`에 아래 이름으로 넣는다. 대비는 흰 배경(�
 |---|---|
 | 로그인 | `POST /api/auth/login` (401 INVALID_CREDENTIALS, 429 TOO_MANY_ATTEMPTS) |
 | 목록 | `GET /api/notes?tag=&page=&size=` (preview, lastScore, summaryStatus), `GET /api/tags` (name, noteCount), `GET /api/ai/usage` |
-| 작성/수정 | `POST/PUT /api/notes` (응답 summaryRegenerated), `DELETE /api/notes/{id}` |
+| 작성/수정 | `GET /api/tags`(자동완성), `POST/PUT /api/notes` (응답 summaryRegenerated), `DELETE /api/notes/{id}`(수정 화면 하단 "노트 삭제", 상세 더보기와 같은 동작) |
 | 상세 | `GET /api/notes/{id}` (summary, quiz{id, stale, questionCount} 또는 null, quizGeneration{status, failReason, expectedQuestionCount}, lastAttempt), `POST /api/notes/{id}/quiz {regenerate}` (202 새 생성 시작), `GET /api/ai/usage` |
 | 퀴즈 | `GET /api/notes/{id}/quiz` (정답·해설 없음, GENERATING 동안 폴링), `POST /api/quizzes/{quizId}/attempts` |
 | 결과 | 제출 응답 또는 `GET /api/attempts/{id}` (myAnswer, correctAnswer, correct, explanation, evidence, score/total) |
