@@ -26,7 +26,7 @@ class SpaForwardTest : IntegrationTest() {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["/api/notes", "/api/notes/3", "/api"])
+    @ValueSource(strings = ["/api/unknown", "/api/notes/999999", "/api"])
     fun `api 경로는 포워드하지 않는다 - 로그인 전 401, 로그인 후 404 JSON`(path: String) {
         val anonymous = rest.getForEntity(path, String::class.java)
         assertThat(anonymous.statusCode).isEqualTo(HttpStatus.UNAUTHORIZED)

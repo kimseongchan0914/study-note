@@ -67,3 +67,7 @@ management:
   endpoint:
     health:
       show-details: never
+
+# 노트 본문 최대 길이(UTF-16 길이 = JS string.length, ARCH §8)
+note:
+  body-max: ${NOTE_BODY_MAX:20000}
