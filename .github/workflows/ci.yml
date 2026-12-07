@@ -14,6 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: gradle/actions/wrapper-validation@v4
+        with:
+          min-wrapper-count: 0  # backend/ 전에는 wrapper가 없다. 있으면 전부 검증
 
   backend:
     runs-on: ubuntu-latest
