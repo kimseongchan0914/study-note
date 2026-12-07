@@ -7,6 +7,7 @@
 
 # backend
 .gradle/
+.kotlin/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 *.class
@@ -16,6 +17,9 @@ out/
 node_modules/
 dist/
 *.local
+
+# 평가셋(노트 원문 금지, ARCH 8장)
+eval/
 
 # ide / os
 .idea/

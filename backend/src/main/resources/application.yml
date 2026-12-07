@@ -1,0 +1,47 @@
+# 비밀 값은 넣지 않는다. 운영 값은 환경변수(ARCH 8장)로 덮는다.
+spring:
+  application:
+    name: study-note
+  datasource:
+    # SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD 는 환경변수로 준다.
+    hikari:
+      maximum-pool-size: 4
+      connection-timeout: 30000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  session:
+    jdbc:
+      # 테이블은 Flyway V1 이 만든다.
+      initialize-schema: never
+  jackson:
+    time-zone: UTC
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-exception: false
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

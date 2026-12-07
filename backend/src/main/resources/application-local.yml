@@ -1,0 +1,8 @@
+# 로컬 개발용(--spring.profiles.active=local). 로컬 Docker Postgres 기준이며 운영 값이 아니다.
+#   docker run -d --name studynote-db -p 5432:5432 \
+#     -e POSTGRES_DB=studynote -e POSTGRES_USER=studynote -e POSTGRES_PASSWORD=studynote postgres:16-alpine
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/studynote}
+    username: ${SPRING_DATASOURCE_USERNAME:studynote}
+    password: ${SPRING_DATASOURCE_PASSWORD:studynote}
