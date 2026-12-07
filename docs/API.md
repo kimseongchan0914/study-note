@@ -1,7 +1,8 @@
-# study-note API 명세 (v1.0)
+# study-note API 명세 (v1.1)
 
 작성: Leo · 2026-12-07 · 상태: **확정 (설계 회의 반영 2026-12-07)**
 변경
+- v1.1: Sean 리뷰 1차 반영. `summary DONE`은 항상 현재 본문 기준, `next` 검사 강화, 목록 `size` 상한, 태그 대소문자 규칙, 사용량에 기능별 차단(`summaryBlocked`·`quizBlocked`), `FORBIDDEN` 코드, 화면별 표에 삭제 추가. 이전 퀴즈를 다시 푸는 API는 두지 않는다(결과 화면 버튼 제거, Chloe 합의).
 - v1.0: 퀴즈를 "현재 퀴즈(최근 READY)"와 "생성 상태(`quizGeneration`)"로 분리 — 다시 만들기가 실패해도 이전 퀴즈를 풀 수 있다. `expectedQuestionCount` 추가, CSRF 방식 확정, 본문 길이는 UTF-16, 화면별 API 표 보완.
 - v0.1: 초안. · 구조·데이터 모델: `docs/ARCHITECTURE.md`
 
@@ -27,6 +28,7 @@
 | 401 | `INVALID_CREDENTIALS` | 아이디·비밀번호 틀림 | `remainingAttempts` |
 | 429 | `TOO_MANY_ATTEMPTS` | 로그인 연속 실패로 차단 | `retryAfterSeconds` |
 | 403 | `CSRF_INVALID` | CSRF 토큰 없음·불일치 | — |
+| 403 | `FORBIDDEN` | 그 외 접근 거부(정상 사용에서는 안 남) | — |
 | 404 | `NOT_FOUND` | 노트·퀴즈·시도 없음 | — |
 | 409 | `QUIZ_NOT_READY` | READY가 아닌 퀴즈 id로 제출 | — |
 | 429 | `AI_LIMIT_REACHED` | 생성 요청 시점에 이미 상한(앱 하루 상한, 재생성 상한, 구글 429 차단) | `reason`: `DAILY`/`REGEN`/`PROVIDER`, `resetAt` |
@@ -51,7 +53,7 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
 요청 `{ "username": "owner", "password": "..." }`
 - 200 `{ "username": "owner" }` + 세션 쿠키
 - 401 `INVALID_CREDENTIALS` (`meta.remainingAttempts`), 429 `TOO_MANY_ATTEMPTS` (`meta.retryAfterSeconds`), 400 `VALIDATION`
-- `next` 이동은 프론트가 처리(서버는 관여 안 함). 허용: `/`로 시작하고 `//`로 시작하지 않는 경로.
+- `next` 이동은 프론트가 처리(서버는 관여 안 함). 허용: `/`로 시작하고, `//`로 시작하지 않고, 백슬래시(`\`)·제어 문자가 없는 경로. 아니면 `/`. 이동은 React Router `navigate`로만.
 
 ### `POST /api/auth/logout`
 - 204. 세션 삭제.
@@ -62,7 +64,7 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
 ## 3. 노트
 
 ### `GET /api/notes?tag=<태그 이름>&page=0&size=20`
-최신 수정순. `tag`가 없으면 전체.
+최신 수정순. `tag`가 없으면 전체. `tag`는 대소문자 무시. `size` 1~50(기본 20), 범위 밖이면 400 `VALIDATION`.
 ```json
 {
   "items": [
@@ -87,6 +89,7 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
 ```json
 { "title": "JPA 영속성 컨텍스트", "body": "# 영속성 컨텍스트\n...", "tags": ["JPA", "Spring"] }
 ```
+태그는 대소문자 무시로 기존 태그와 맞추고, 있으면 기존 표시 이름을 쓴다(`jpa` 입력 → `JPA`).
 검증: `title` 1~200자(앞뒤 공백 제거 후), `body` 1자 이상·`NOTE_BODY_MAX`(20,000) 이하(**UTF-16 길이** = JS `body.length`와 같은 기준), `tags` 0~10개·각 1~30자, 중복은 대소문자 무시 후 제거.
 - 201 → `NoteDetail`(§3 상세와 같음). 요약은 자동으로 `PENDING`.
 - 400 `VALIDATION` / `NOTE_TOO_LONG`
@@ -108,7 +111,7 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
   "summaryRegenerated": false
 }
 ```
-- `summary.status`: `PENDING`(대기·생성 중) / `DONE` / `FAILED` / `LIMITED`. `lines`는 DONE일 때만, 각 줄은 마크다운 가능.
+- `summary.status`: `PENDING`(대기·생성 중) / `DONE` / `FAILED` / `LIMITED`. `lines`는 DONE일 때만, 각 줄은 마크다운 가능. **`DONE`은 항상 현재 본문 기준**이다(생성 중 본문이 또 바뀌면 이전 결과는 버리고 `PENDING`을 유지한다).
 - `quiz`: **지금 풀 수 있는 퀴즈**(가장 최근 READY). 한 번도 성공한 적 없으면 `null`. `stale`은 노트 본문이 이 퀴즈 생성 이후 바뀌었으면 `true`.
 - `quizGeneration`: 새 퀴즈 만들기의 진행 상태. `status`: `IDLE`(진행 중인 생성 없음, 마지막 생성이 성공) / `GENERATING` / `FAILED` / `LIMITED`. `FAILED`·`LIMITED`는 다음 생성 요청이 오거나 성공할 때까지 유지. `expectedQuestionCount`: 새로 만들면 나올 문항 수(본문 800자 미만 3, 아니면 5, 서버 계산).
 - 화면 상태 조합: `quiz == null` + `IDLE` → "퀴즈 풀기"(처음) / `quiz == null` + `GENERATING|FAILED|LIMITED` → 생성 중·실패·한도 / `quiz != null` + `GENERATING|FAILED|LIMITED` → 이전 퀴즈는 풀 수 있고, 다시 만들기 진행 중·실패·한도 안내를 함께 표시.
@@ -215,11 +218,13 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
   "regenLimit": 10,
   "resetAt": "2026-12-08T08:00:00Z",
   "blocked": false,
+  "summaryBlocked": false,
+  "quizBlocked": false,
   "blockedReason": null
 }
 ```
 - `resetAt`: 다음 태평양 시간 자정(UTC). 한국 시간 오후 5시(서머타임 기간 오후 4시).
-- `blocked`: 지금 생성이 막혔는지. `blockedReason`: `DAILY` / `PROVIDER` / null.
+- `summaryBlocked` / `quizBlocked`: 그 기능의 생성이 지금 막혔는지(하루 상한이면 둘 다 `true`, 구글 429는 그 모델을 쓰는 기능만). `blocked`: 둘 다 막혔을 때만 `true`(목록 배너용). `blockedReason`: 막힌 기능이 하나라도 있으면 `DAILY`(앱 하루 상한) / `PROVIDER`(구글 한도), 없으면 null.
 - 재생성 남은 횟수 = `regenLimit - regenUsed`. `regenUsed`는 재생성 **요청 시점**에, `used`는 실제 AI 호출 시점(재시도 포함)에 센다.
 
 ## 8. 화면별로 쓰는 API
@@ -228,7 +233,7 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
 |---|---|
 | 로그인 | `GET /api/auth/me`, `POST /api/auth/login` |
 | 목록 | `GET /api/notes?tag=`, `GET /api/tags`, `GET /api/ai/usage`(한도 안내 배너) |
-| 작성/수정 | `GET /api/notes/{id}`(수정 시), `GET /api/tags`(태그 자동 완성), `POST /api/notes`, `PUT /api/notes/{id}` |
+| 작성/수정 | `GET /api/notes/{id}`(수정 시), `GET /api/tags`(태그 자동 완성), `POST /api/notes`, `PUT /api/notes/{id}`, `DELETE /api/notes/{id}`(하단 "노트 삭제") |
 | 상세 | `GET /api/notes/{id}`(폴링), `POST …/summary/regenerate`, `POST …/quiz`, `DELETE /api/notes/{id}`, `GET /api/ai/usage` |
 | 퀴즈 | `POST /api/notes/{id}/quiz`, `GET /api/notes/{id}/quiz`(폴링), `POST /api/quizzes/{quizId}/attempts` |
 | 결과 | 제출 응답 또는 `GET /api/attempts/{attemptId}` |
