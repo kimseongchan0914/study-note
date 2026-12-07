@@ -18,13 +18,6 @@ class ApiErrorController : ErrorController {
     fun error(request: HttpServletRequest): ResponseEntity<ErrorResponse> {
         val raw = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE) as? Int ?: 500
         val status = HttpStatus.resolve(raw) ?: HttpStatus.INTERNAL_SERVER_ERROR
-        val code =
-            when (status) {
-                HttpStatus.NOT_FOUND -> ErrorCode.NOT_FOUND
-                HttpStatus.UNAUTHORIZED -> ErrorCode.UNAUTHENTICATED
-                HttpStatus.FORBIDDEN -> ErrorCode.FORBIDDEN
-                else -> if (status.is4xxClientError) ErrorCode.VALIDATION else ErrorCode.INTERNAL
-            }
-        return ResponseEntity.status(status).body(ErrorResponse.of(code))
+        return ResponseEntity.status(status).body(ErrorResponse.of(ErrorCode.forStatus(status)))
     }
 }
