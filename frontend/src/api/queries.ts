@@ -1,5 +1,5 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
-import { api, isApiError } from './client'
+import { api, apiRequest, isApiError } from './client'
 import type {
   AiUsage,
   Attempt,
@@ -37,7 +37,12 @@ function toQuery(params: NoteListParams): string {
 }
 
 export const queries = {
-  me: () => queryOptions({ queryKey: queryKeys.me, queryFn: ({ signal }) => api.get<Me>('/auth/me', signal) }),
+  /** 로그인 확인 + CSRF 쿠키 받기(API.md §2). 401이어도 client가 리다이렉트하지 않는다(RequireAuth가 처리). */
+  me: () =>
+    queryOptions({
+      queryKey: queryKeys.me,
+      queryFn: ({ signal }) => apiRequest<Me>('/auth/me', { signal, redirectOnUnauthenticated: false }),
+    }),
   notes: (params: NoteListParams = {}) =>
     queryOptions({
       queryKey: queryKeys.notes(params),
