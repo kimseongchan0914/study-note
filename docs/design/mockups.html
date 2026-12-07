@@ -112,6 +112,9 @@ label.f{display:block;font-size:14px;line-height:20px;font-weight:600;margin-bot
 .ai.warn{background:var(--warning-soft);border-color:#FDE68A}
 .ai.warn .h,.ai.warn p{color:var(--warning)}
 .ai p{font-size:14px;line-height:20px}
+.ai .gen{border-top:1px solid var(--border);margin-top:12px;padding-top:12px;display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:20px;color:var(--muted)}
+.ai .gen.err{color:var(--danger)}
+.ai .gen.warn{color:var(--warning)}
 .ai .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .detail-title{font-size:22px;line-height:30px;font-weight:700}
 /* quiz */
@@ -166,7 +169,7 @@ label.f{display:block;font-size:14px;line-height:20px;font-weight:600;margin-bot
 </head>
 <body>
 
-<h1 class="page">study-note 화면 시안 v0.1</h1>
+<h1 class="page">study-note 화면 시안 v0.2</h1>
 <p class="lead">375px 휴대폰 화면을 기준으로 그리고 PC 화면 두 개를 덧붙였습니다. 규칙과 상태 정의는 docs/DESIGN.md에 있습니다. 내용은 예시 데이터입니다.</p>
 
 <!-- ============ 1. 로그인 · 목록 ============ -->
@@ -331,19 +334,26 @@ member.name = <span class="str">"변경"</span>  <span class="an">// 트랜잭�
         <li>컬렉션 fetch join은 페이징과 함께 쓰면 메모리에서 페이징한다.</li>
       </ul>
     </div>
-    <div class="ai warn">
-      <div class="h">⚠ 복습 퀴즈</div>
-      <p>오늘 AI 사용량을 다 썼어요. 오후 5시에 퀴즈를 만들 수 있어요.</p>
+    <div class="ai">
+      <div class="h"><span class="spark">✦</span>복습 퀴즈 · 5문항<span class="sp"></span><span class="badge warn">오래됨</span></div>
+      <button class="btn secondary block">지금 퀴즈 풀기</button>
+      <div class="note2">최근 3/5 · 3일 전</div>
+      <div class="gen" aria-live="polite"><span class="spin" style="flex-shrink:0;margin-top:2px"></span><span>새 5문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요.</span></div>
+    </div>
+    <div class="ai">
+      <div class="h"><span class="spark">✦</span>복습 퀴즈 · 5문항</div>
+      <button class="btn primary block">퀴즈 풀기</button>
+      <div class="gen warn"><span>⚠</span><span>오늘 AI 사용량을 다 썼어요. 오후 5시에 새 퀴즈를 만들 수 있어요.</span></div>
     </div>
     <div class="ai" style="border-color:#FECACA;background:var(--danger-soft)">
       <div class="h" style="color:var(--danger)">요약을 만들지 못했어요</div>
       <p style="color:var(--danger)">AI가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.</p>
       <div class="acts"><button class="btn secondary">다시 생성</button></div>
     </div>
-    <p class="note2" style="font-size:12px;color:var(--muted);margin-top:12px">↑ 실패 카드 예시(같은 화면에 함께 보일 일은 없음)</p>
+    <p class="note2" style="font-size:12px;color:var(--muted);margin-top:12px">↑ 퀴즈 카드 두 개와 실패 카드는 상태 예시(실제로는 카드 하나씩)</p>
   </div>
 </div>
-<div class="cap">상세 · 요약 완료, 퀴즈 한도 초과, 요약 실패 예시</div>
+<div class="cap">상세 · 이전 퀴즈 + 새 퀴즈 만드는 중 / 이전 퀴즈 + 한도 초과 / 요약 실패</div>
 </div>
 
 </div>
@@ -359,7 +369,8 @@ member.name = <span class="str">"변경"</span>  <span class="an">// 트랜잭�
 <div class="frame">
   <div class="top"><span class="icon" aria-label="닫기">✕</span><span class="center">2 / 5</span><span style="width:44px"></span></div>
   <div class="prog"><i style="width:40%"></i></div>
-  <div class="scroll pad" style="padding-top:24px">
+  <div style="padding:12px 16px 0"><div class="banner info" aria-live="polite" style="font-size:13px;line-height:18px"><span>✦</span><span style="flex:1">새 퀴즈가 준비됐어요. 이 퀴즈를 제출한 뒤 결과 화면에서 풀 수 있어요.</span><span aria-label="닫기">✕</span></div></div>
+  <div class="scroll pad" style="padding-top:20px">
     <div class="q">같은 트랜잭션에서 <code style="font-family:var(--mono);font-size:15px;background:var(--surface);padding:1px 4px;border-radius:4px">em.find(Member::class.java, 1L)</code>를 두 번 호출하면 어떻게 되나요?</div>
     <div class="opts" role="radiogroup">
       <div class="opt"><span class="no">1</span><span>SELECT 쿼리가 두 번 나간다</span></div>
@@ -370,7 +381,7 @@ member.name = <span class="str">"변경"</span>  <span class="an">// 트랜잭�
   </div>
   <div class="bottom"><button class="btn secondary">이전</button><button class="btn primary">다음</button></div>
 </div>
-<div class="cap">퀴즈 · 2번 문항 답 고름</div>
+<div class="cap">퀴즈 · 2번 문항 답 고름 + 풀던 중 새 퀴즈 준비됨</div>
 </div>
 
 <div>
@@ -378,6 +389,7 @@ member.name = <span class="str">"변경"</span>  <span class="an">// 트랜잭�
   <div class="top"><span class="icon">✕</span><span class="center">결과</span><span style="width:44px"></span></div>
   <div class="scroll">
     <div class="score"><div class="big">4 <small>/ 5</small></div><p>거의 다 맞았어요</p></div>
+    <div style="padding:0 16px"><div class="banner info" style="font-size:13px;line-height:18px"><span>✦</span><span>새 퀴즈가 준비됐어요. 바뀐 노트 내용으로 만든 5문항이에요.</span></div></div>
     <div class="pad" style="padding-top:8px">
       <div class="ri">
         <div class="hd">1번 <span class="badge ok">✓ 맞음</span></div>
@@ -394,9 +406,9 @@ member.name = <span class="str">"변경"</span>  <span class="an">// 트랜잭�
       </div>
     </div>
   </div>
-  <div class="bottom"><button class="btn secondary">노트로</button><button class="btn primary">다시 풀기</button></div>
+  <div class="bottom"><button class="btn secondary">이 퀴즈 다시 풀기</button><button class="btn primary">새 퀴즈 풀기</button></div>
 </div>
-<div class="cap">결과 · 4/5, 틀린 문항 해설</div>
+<div class="cap">결과 · 4/5, 틀린 문항 해설, 새 퀴즈 준비됨</div>
 </div>
 
 <div>
