@@ -1,0 +1,159 @@
+import type { ApiErrorBody, ApiErrorCode, ApiErrorMeta } from './types'
+import { loginPathFor } from '../lib/safeNext'
+
+/** 서버 오류 응답(API.md §1)을 담는 예외. 네트워크 실패는 status 0, code 'NETWORK'. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: ApiErrorCode | 'NETWORK'
+  readonly fields: Record<string, string> | null
+  readonly meta: ApiErrorMeta | null
+
+  constructor(init: {
+    status: number
+    code: ApiErrorCode | 'NETWORK'
+    message: string
+    fields?: Record<string, string> | null
+    meta?: ApiErrorMeta | null
+  }) {
+    super(init.message)
+    this.name = 'ApiError'
+    this.status = init.status
+    this.code = init.code
+    this.fields = init.fields ?? null
+    this.meta = init.meta ?? null
+  }
+}
+
+export function isApiError(e: unknown): e is ApiError {
+  return e instanceof ApiError
+}
+
+export const CSRF_COOKIE = 'XSRF-TOKEN'
+export const CSRF_HEADER = 'X-XSRF-TOKEN'
+
+/**
+ * 쿠키에서 CSRF 토큰을 읽는다. 로그인 후 토큰이 바뀌므로 값을 저장해 두지 않고
+ * 요청할 때마다 새로 읽는다(API.md §0).
+ */
+export function readCsrfToken(cookie: string = document.cookie): string | null {
+  for (const part of cookie.split(';')) {
+    const eq = part.indexOf('=')
+    if (eq < 0) continue
+    const name = part.slice(0, eq).trim()
+    if (name !== CSRF_COOKIE) continue
+    const raw = part.slice(eq + 1).trim()
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return raw
+    }
+  }
+  return null
+}
+
+type UnauthenticatedHandler = (loginPath: string) => void
+
+/** 기본 동작은 전체 페이지 이동. main.tsx에서 React Router navigate로 바꿔 끼운다. */
+let onUnauthenticated: UnauthenticatedHandler = (loginPath) => {
+  window.location.assign(loginPath)
+}
+
+export function setUnauthenticatedHandler(handler: UnauthenticatedHandler): void {
+  onUnauthenticated = handler
+}
+
+function currentPath(): string {
+  const { pathname, search } = window.location
+  return pathname + search
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+const FALLBACK_CODE_BY_STATUS: Record<number, ApiErrorCode> = {
+  400: 'VALIDATION',
+  401: 'UNAUTHENTICATED',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  body?: unknown
+  signal?: AbortSignal
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  let body: Partial<ApiErrorBody> | null = null
+  try {
+    body = (await res.json()) as Partial<ApiErrorBody>
+  } catch {
+    body = null
+  }
+  const err = body?.error
+  if (err && typeof err.code === 'string') {
+    return new ApiError({
+      status: res.status,
+      code: err.code,
+      message: typeof err.message === 'string' ? err.message : '',
+      fields: err.fields ?? null,
+      meta: err.meta ?? null,
+    })
+  }
+  // 프록시 오류 페이지 등 형식에 맞지 않는 본문
+  return new ApiError({
+    status: res.status,
+    code: FALLBACK_CODE_BY_STATUS[res.status] ?? 'INTERNAL',
+    message: res.statusText || 'Unexpected error',
+  })
+}
+
+/**
+ * `/api` 아래 경로를 부르는 fetch 래퍼.
+ * - GET 외 요청마다 쿠키 XSRF-TOKEN을 새로 읽어 X-XSRF-TOKEN 헤더로 보낸다.
+ * - credentials: 'same-origin' (세션 쿠키)
+ * - 오류 응답은 ApiError로 throw. 401 UNAUTHENTICATED면 /login?next=<현재 경로>로 보낸다.
+ * - 204 등 본문 없는 응답은 undefined를 돌려준다.
+ */
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET'
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const init: RequestInit = { method, headers, credentials: 'same-origin', signal: options.signal }
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(options.body)
+  }
+  if (!SAFE_METHODS.has(method)) {
+    const token = readCsrfToken()
+    if (token) headers[CSRF_HEADER] = token
+  }
+
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, init)
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError({ status: 0, code: 'NETWORK', message: 'Network error' })
+  }
+
+  if (!res.ok) {
+    const error = await parseError(res)
+    if (error.status === 401 && error.code === 'UNAUTHENTICATED') {
+      const here = currentPath()
+      // 로그인 화면에서 부른 /api/auth/me 401은 정상 흐름이므로 다시 보내지 않는다.
+      if (window.location.pathname !== '/login') onUnauthenticated(loginPathFor(here))
+    }
+    throw error
+  }
+
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+export const api = {
+  get: <T>(path: string, signal?: AbortSignal) => apiRequest<T>(path, { signal }),
+  post: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'POST', body }),
+  put: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'PUT', body }),
+  delete: <T = void>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
+}

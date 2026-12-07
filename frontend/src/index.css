@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-body text-text antialiased;
+    /* DESIGN 1장·8장: 페이지 가로 스크롤 없음(긴 단어·URL은 줄바꿈). 코드 블록·표만 블록 안에서 가로 스크롤한다. */
+    overflow-wrap: anywhere;
+  }
+  #root {
+    min-height: 100dvh;
+  }
+  /* DESIGN 6장: 포커스 링 2px primary, 바깥 2px 간격 */
+  :focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2;
+  }
+  input,
+  textarea,
+  select {
+    /* DESIGN 5장: 입력 글자 16px 이상(iOS 확대 방지) */
+    font-size: 16px;
+  }
+}
