@@ -5,7 +5,16 @@ on:
   push:
     branches: [main]
 
+env:
+  AI_PROVIDER: fake
+
 jobs:
+  wrapper-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/wrapper-validation@v4
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +33,7 @@ jobs:
       - name: Build and test
         if: steps.check.outputs.exists == 'true'
         working-directory: backend
-        run: ./gradlew build --no-daemon
+        run: ./gradlew build -PskipFrontend --no-daemon  # Testcontainers는 ubuntu-latest의 Docker 사용
 
   frontend:
     runs-on: ubuntu-latest
