@@ -26,3 +26,6 @@ eval/
 *.iml
 .vscode/
 .DS_Store
+
+# Iris 평가셋 (공개 레포라 노트 원문 금지)
+eval/
