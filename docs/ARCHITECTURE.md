@@ -1,6 +1,9 @@
-# study-note 아키텍처 (v0.1 초안)
+# study-note 아키텍처 (v1.0)
 
-작성: Leo(테크 리드) · 2026-12-07 · 상태: 초안, 설계 회의 전
+작성: Leo(테크 리드) · 2026-12-07 · 상태: **확정 (설계 회의 반영 2026-12-07)**
+변경
+- v1.0: 설계 회의(Jay·Lily·Max) 반영. 퀴즈 "현재 퀴즈 = 최근 READY + 생성 상태 분리", CSRF 방식, ai_job 제약, 사용량 집계 시점, Render·Neon 설정, 개발 순서 재편.
+- v0.1: 초안.
 근거: `docs/PRD.md` v1.0, Iris AI 설계(`AI-DESIGN`, 2026-12-07), Chloe 화면 요구(2026-12-07)
 API 상세: `docs/API.md`
 
@@ -17,10 +20,10 @@ API 상세: `docs/API.md`
 | 프론트 | React 18 + Vite + TypeScript + Tailwind | 오너 결정 | — |
 | 라우팅 | React Router | 표준 | — |
 | 서버 상태 | TanStack Query | 폴링(`refetchInterval`)·캐시·로딩/오류 상태를 기본 제공 | 직접 `useEffect`+fetch(폴링·오류 처리 반복 코드) |
-| 마크다운 | react-markdown + remark-gfm + rehype-sanitize | 원본 HTML을 렌더하지 않아 XSS 차단(`rehype-raw` 금지), 표·코드 블록 지원 | marked + DOMPurify(`dangerouslySetInnerHTML` 필요) |
-| 목(mock) | MSW | 백엔드 완성 전 API.md 기준으로 프론트 병렬 개발 | — |
-| 테스트 | 백엔드 JUnit5 + Testcontainers(Postgres) + MockK, 프론트 Vitest + Testing Library | 실제 Postgres로 JSONB·잠금 검증 | H2(Postgres 문법 차이) |
-| 배포 | Docker 이미지 1개 → Render 무료 웹서비스, Neon 무료 Postgres | 오너 결정, 한 서버 | — |
+| 마크다운 | react-markdown + remark-gfm + rehype-sanitize → rehype-highlight (이 순서) | 원본 HTML을 렌더하지 않아 XSS 차단(`rehype-raw` 금지), 정리 후 코드 강조, 표·코드 블록 지원 | marked + DOMPurify(`dangerouslySetInnerHTML` 필요) |
+| 목(mock) | MSW (메모리 DB + `?mock=limited\|failed\|stale\|slow` 시나리오 스위치) | 백엔드 완성 전 API.md 기준으로 프론트 병렬 개발, 상태별 화면을 바로 확인 | — |
+| 테스트 | 백엔드 JUnit5 + Testcontainers(Postgres) + MockK + WireMock(Gemini), 프론트 Vitest + Testing Library | 실제 Postgres로 JSONB·잠금 검증 | H2(Postgres 문법 차이) |
+| 배포 | GitHub Actions가 Docker 이미지 빌드 → GHCR(공개) → Render 무료 웹서비스가 이미지만 받음, Neon 무료 Postgres | 오너 결정, 한 서버. Render 512MB에서 이미지 빌드를 하지 않음 | Render에서 Dockerfile 빌드(메모리·시간 부족 위험) |
 
 ## 2. 레포 구조
 
@@ -43,9 +46,11 @@ study-note/
 │     └─ db/migration/V1__init.sql ...
 ├─ frontend/                     # Vite + React
 │  └─ src/
-│     ├─ api/                    # client.ts(fetch 래퍼, 401 처리), types.ts(API.md 타입), queries.ts
+│     ├─ api/                    # client.ts(fetch 래퍼, 401·CSRF), types.ts(API.md 타입), queries.ts(쿼리 키 규칙)
+│     ├─ lib/                    # errors.ts(오류 code → 화면 문구), time.ts(UTC → 한국 시간, resetAt 표시)
 │     ├─ pages/                  # LoginPage, NoteListPage, NoteEditPage, NoteDetailPage, QuizPage, ResultPage
 │     ├─ components/             # Markdown, TagChips, SummaryBox, QuizStatusBox, AiLimitNotice ...
+│     │  └─ ui/                  # Button, Chip, Skeleton, Dialog 등 공통 기본 부품
 │     ├─ mocks/                  # MSW 핸들러(API.md 예시 응답)
 │     └─ main.tsx, router.tsx
 ├─ docs/                         # PRD, ARCHITECTURE, API, DESIGN, DEPLOY, RETRO
@@ -60,7 +65,8 @@ study-note/
 - Gemini와 통신하는 코드는 `ai/GeminiAiClient` 한 곳뿐. 나머지는 `AiClient` 인터페이스만 안다.
 
 한 서버 서빙
-- `./gradlew build`가 `frontend`의 `npm ci && npm run build`를 실행하고 `dist/`를 `backend/build/resources/main/static`으로 복사한다.
+- `./gradlew build`가 `frontend`의 `npm ci && npm run build`를 실행하고 `dist/`를 `backend/build/resources/main/static`으로 복사한다. `-PskipFrontend`면 이 단계를 건너뛴다(CI 백엔드 잡용, 프론트는 별도 잡).
+- `/actuator/health`는 인증 없이 열어 둔다(Render 헬스 체크). 다른 actuator 엔드포인트는 노출하지 않는다.
 - `/api/**`가 아니고 파일도 아닌 경로(`/notes/3`, `/login`)는 `index.html`로 포워드(React Router가 처리).
 - 로컬 개발은 Vite dev 서버(5173)가 `/api`를 8080으로 프록시. 같은 출처라 CORS 설정 없음.
 
@@ -71,40 +77,49 @@ note 1─* note_tag *─1 tag
 note 1─1 summary
 note 1─* quiz 1─* quiz_attempt
 ai_job (summary/quiz 생성 작업)     ai_usage_day (하루 호출 수)     ai_model_block (구글 429로 막힌 모델)
-spring_session, spring_session_attributes (Spring Session JDBC 표준 스키마)
+spring_session, spring_session_attributes (Spring Session JDBC 표준 스키마, Flyway V1에 포함 — 자동 생성 끔)
 ```
 
 | 테이블 | 컬럼 | 비고 |
 |---|---|---|
-| `note` | `id bigserial PK`, `title varchar(200) not null`, `body text not null`, `body_hash char(64) not null`, `preview varchar(120) not null`, `created_at`, `updated_at timestamptz not null` | `body_hash`=SHA-256(본문). 요약 재생성·퀴즈 오래됨 판단에 씀. `preview`는 저장 시 마크다운 기호를 지운 앞 120자. 인덱스 `(updated_at desc)` |
+| `note` | `id bigserial PK`, `title varchar(200) not null`, `body text not null`(최대 20,000자, **UTF-16 길이** 기준 = JS `string.length`와 같음), `body_hash char(64) not null`, `preview varchar(120) not null`, `created_at`, `updated_at timestamptz not null` | `body_hash`=SHA-256(본문). 요약 재생성·퀴즈 오래됨 판단에 씀. `preview`는 저장 시 마크다운 기호를 지운 앞 120자. 인덱스 `(updated_at desc)` |
 | `tag` | `id bigserial PK`, `name varchar(30) not null unique` | 저장 시 앞뒤 공백 제거·소문자화하지 않음(표시 그대로), 유니크는 `lower(name)` 인덱스 |
 | `note_tag` | `note_id FK on delete cascade`, `tag_id FK`, PK(`note_id`,`tag_id`) | 인덱스 `(tag_id)`. 노트 하나 최대 태그 10개 |
 | `summary` | `note_id PK FK cascade`, `status varchar(16)`, `lines jsonb null`, `fail_reason varchar(32) null`, `source_hash char(64)`, `updated_at` | status: `PENDING`/`DONE`/`FAILED`/`LIMITED`. `source_hash`=요약 만들 때의 `body_hash` |
-| `quiz` | `id bigserial PK`, `note_id FK cascade`, `status varchar(16)`, `questions jsonb null`, `fail_reason`, `source_hash char(64)`, `created_at`, `updated_at` | status: `GENERATING`/`READY`/`FAILED`/`LIMITED`. 노트의 "현재 퀴즈" = 가장 최근 행. 인덱스 `(note_id, id desc)` |
+| `quiz` | `id bigserial PK`, `note_id FK cascade`, `status varchar(16)`, `questions jsonb null`, `fail_reason`, `source_hash char(64)`, `created_at`, `updated_at` | status: `GENERATING`/`READY`/`FAILED`/`LIMITED`. **현재(풀 수 있는) 퀴즈 = 가장 최근 `READY` 행.** **생성 상태 = 가장 최근 행이 현재 퀴즈보다 새것이고 `READY`가 아니면 그 행의 상태, 아니면 `IDLE`.** 그래서 다시 만들기가 실패·한도 초과로 끝나도 이전 퀴즈는 계속 풀 수 있다. 인덱스 `(note_id, id desc)`, `(note_id, status, id desc)` |
 | `quiz_attempt` | `id bigserial PK`, `quiz_id FK cascade`, `answers jsonb`(int 배열), `score int`, `total int`, `created_at` | 인덱스 `(quiz_id, created_at desc)`. 노트의 최근 점수 = 그 노트 모든 퀴즈의 최신 시도 |
-| `ai_job` | `id bigserial PK`, `type varchar(16)`(`SUMMARY`/`QUIZ`), `note_id`, `target_id`(quiz id 등), `status`(`QUEUED`/`RUNNING`/`DONE`/`FAILED`), `attempts int`, `run_after timestamptz`, `created_at` | 인덱스 `(status, run_after)` |
-| `ai_usage_day` | `usage_date date PK`(태평양 시간 날짜), `calls int`, `regens int` | 원자적 증가로 예약 |
+| `ai_job` | `id bigserial PK`, `type varchar(16)`(`SUMMARY`/`QUIZ`), `note_id FK on delete cascade`, `target_id`(quiz id 등), `status`(`QUEUED`/`RUNNING`/`DONE`/`FAILED`), `attempts int`, `run_after timestamptz`, `last_error varchar(64) null`, `created_at`, `updated_at` | 인덱스 `(status, run_after)`. **부분 유니크 `(note_id, type) WHERE status = 'QUEUED'`** — 같은 노트·종류의 대기 작업은 하나뿐 |
+| `ai_usage_day` | `usage_date date PK`(태평양 시간 날짜), `calls int`, `regens int` | `INSERT … ON CONFLICT (usage_date) DO UPDATE SET calls = calls + 1 WHERE ai_usage_day.calls < :limit RETURNING calls` 한 문장으로 예약(행 없음도 처리). 반환 없음 = 거절 |
 | `ai_model_block` | `model varchar(64) PK`, `blocked_until timestamptz` | 구글 429 이후 다음 태평양 자정까지 |
 
 `questions` JSONB 한 문항: `{ "question", "options": [4], "answerIndex": 0..3, "explanation", "evidence" }`
 API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(시도 제출 응답에서만 공개).
 
 상태 판단
-- 퀴즈 `stale` = `quiz.source_hash != note.body_hash` (READY일 때만 의미 있음).
+- 퀴즈 `stale` = 현재 퀴즈(최근 READY)의 `source_hash != note.body_hash`.
+- 생성할 문항 수(`expectedQuestionCount`) = 본문 UTF-16 길이 800 미만이면 3, 아니면 5. 서버가 계산해 API로 준다.
 - 노트 수정 시 `body_hash`가 바뀌었을 때만 요약 재생성 작업을 넣는다(제목·태그만 바꾸면 안 함).
 
 ## 4. 비동기 요약·퀴즈 생성
 
 ```
 [저장/생성 요청] → summary(PENDING) 또는 quiz(GENERATING) 행 + ai_job(QUEUED) 한 트랜잭션 → 즉시 응답
+   (재생성 요청이면 이 시점에 regens+1 — 막히면 429, 행·작업을 만들지 않음)
 [AiJobWorker @Scheduled 1초] → QUEUED 1건을 SELECT … FOR UPDATE SKIP LOCKED 로 집어 RUNNING
-   → AiUsageService.reserve() (상한·차단 확인 + calls+1) ─ 실패 → 상태 LIMITED, 작업 종료
-   → 직전 호출 후 4초가 안 지났으면 run_after 미루고 반환
-   → AiClient 호출(타임아웃 25초) → 검증 → summary/quiz 행 갱신(DONE·READY / FAILED / LIMITED)
-[프론트] 상세·퀴즈 화면이 PENDING·GENERATING 동안 3초 간격 GET 폴링
+   → ① 직전 호출 후 4초가 안 지났으면 run_after 미루고 QUEUED로 되돌림 (reserve 전에 확인 — 사용량을 헛되이 세지 않게)
+   → ② AiUsageService.reserve() (모델 차단 확인 + calls+1) ─ 거절 → 상태 LIMITED, 작업 종료
+   → ③ AiClient 호출(타임아웃 25초) → 검증 → summary/quiz 행 갱신(DONE·READY / FAILED / LIMITED)
+[프론트] 상세·퀴즈 화면이 summary PENDING 또는 quizGeneration GENERATING 동안 3초 간격 GET 폴링
 ```
 
-- 같은 노트에 요약 작업이 대기 중이면 새로 넣지 않고 그 작업을 재사용(연속 저장 시 호출 1회).
+집계 시점(확정)
+- `regens`(재생성 횟수): **API 요청 시점**에 센다. 요약 "다시 생성", 퀴즈 "다시 만들기"(`regenerate: true`).
+- `calls`(AI 호출 수): **워커가 실제로 Gemini를 부르기 직전**에 센다. 형식 재시도·근거 재요청·429 백오프 재시도도 각각 1회.
+
+동시성
+- 같은 노트·종류의 대기 작업은 부분 유니크 인덱스로 하나뿐. 이미 있으면 새로 넣지 않고 그 작업을 재사용(연속 저장 시 호출 1회).
+- 퀴즈 `POST`는 `note` 행을 `SELECT … FOR UPDATE`로 잡고 생성 중 여부를 확인 → 두 번 눌러도 퀴즈 행·작업이 하나만 생긴다.
+- 요약 워커는 **실행 시점의 노트 본문**으로 요약하고 그 본문의 해시를 `summary.source_hash`에 저장(대기 중 본문이 또 바뀌어도 최신 본문으로 한 번만 만든다). 퀴즈도 실행 시점 본문과 해시를 쓴다.
 - 시작 시 `RUNNING`으로 남은 작업(재시작으로 끊김)은 `QUEUED`로 되돌린다.
 - Render 무료가 잠들어 있어도 작업은 요청으로 생기고 그 요청이 서버를 깨우므로 문제없다.
 - 재시도·근거 재생성 호출도 각각 `reserve()`로 1회씩 센다(Iris 규칙).
@@ -119,15 +134,20 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 
 - 계정은 환경변수 `APP_OWNER_USERNAME`, `APP_OWNER_PASSWORD_HASH`(BCrypt). DB에 사용자 테이블 없음.
 - `POST /api/auth/login`(JSON) 성공 시 세션 생성, 쿠키 `SESSION`: `HttpOnly`, `Secure`(운영), `SameSite=Lax`, 만료 14일(마지막 사용 기준 연장).
-- `/api/auth/login`과 정적 파일·SPA 경로를 뺀 `/api/**`는 인증 필요. 미인증은 401 JSON(리다이렉트 아님).
-- 로그인 시도 제한: 같은 IP 5회 연속 실패 시 15분 차단(메모리, 1인 앱이라 충분) → 429 `TOO_MANY_ATTEMPTS`.
+- `/api/auth/login`, `/api/auth/me`(미인증이면 401이지만 CSRF 쿠키는 받음), `/actuator/health`, 정적 파일·SPA 경로를 뺀 `/api/**`는 인증 필요. 미인증은 401 JSON(리다이렉트 아님).
+- 로그인 시도 제한: 같은 IP 5회 연속 실패 시 15분 차단(메모리, 1인 앱이라 충분) → 429 `TOO_MANY_ATTEMPTS`. Render 프록시 뒤라 `server.forward-headers-strategy=framework`로 `X-Forwarded-For`의 실제 IP를 쓴다.
+- 세션 만료 정리: `spring.session.jdbc.cleanup-cron = "0 */10 * * * *"`(10분).
 - 세션 고정 방지: 로그인 시 세션 ID 교체(Spring Security 기본).
-- CSRF: Spring Security CSRF 사용, `CookieCsrfTokenRepository`(쿠키 `XSRF-TOKEN`) → 프론트가 변경 요청에 `X-XSRF-TOKEN` 헤더를 붙인다. 로그인 요청 포함.
+- CSRF(확정, Jay·Lily 합의):
+  - `CookieCsrfTokenRepository.withHttpOnlyFalse()`(쿠키 `XSRF-TOKEN`) + **`CsrfTokenRequestAttributeHandler`**(BREACH XOR 처리 안 함 → 쿠키 값을 헤더에 그대로 보내면 됨).
+  - 지연 로딩 때문에 쿠키가 안 생기는 문제를 막으려고 **매 요청 토큰을 로드하는 필터**(`CsrfCookieFilter`, `csrfToken.token` 접근)를 둔다. `GET /api/auth/me`가 앱 시작 시 이 쿠키를 받는 지점.
+  - 프론트는 GET 외 모든 요청마다 **그때그때 쿠키에서** `XSRF-TOKEN`을 읽어 `X-XSRF-TOKEN` 헤더로 보낸다(로그인 후 토큰이 바뀌므로 저장해 두지 않는다). 로그인 요청 포함.
 - 세션 만료 후 원래 화면 복귀: 프론트가 401을 받으면 `/login?next=<현재 경로>`로 이동, 로그인 성공 후 `next`로 이동. `next`는 `/`로 시작하고 `//`로 시작하지 않는 경로만 허용(프론트에서 검사, 아니면 `/`).
 
 ## 6. AI 사용 상한(F9)
 
-- `AiUsageService.reserve(kind)`: 태평양 시간 오늘 날짜 행에 `UPDATE ai_usage_day SET calls = calls + 1 WHERE usage_date = ? AND calls < :limit` → 영향 행 0이면 거절. 재생성 요청이면 `regens < AI_DAILY_REGEN_LIMIT`도 확인.
+- `AiUsageService.reserveCall()`(워커, 호출 직전): 태평양 시간 오늘 날짜로 `INSERT INTO ai_usage_day(usage_date, calls, regens) VALUES (:d, 1, 0) ON CONFLICT (usage_date) DO UPDATE SET calls = ai_usage_day.calls + 1 WHERE ai_usage_day.calls < :limit RETURNING calls` → 반환 행 없으면 거절.
+- `AiUsageService.reserveRegen()`(API 요청 시점): 같은 방식으로 `regens < AI_DAILY_REGEN_LIMIT`일 때만 +1. 또한 오늘 `calls >= limit`이거나 모델이 차단돼 있으면 요청 시점에 바로 429 `AI_LIMIT_REACHED`(처음 생성 요청도 같은 사전 확인).
 - 모델별 `ai_model_block.blocked_until > now()`이면 호출 안 함.
 - 구글 429: 1회 백오프 재시도 후에도 429면 해당 모델을 다음 태평양 자정까지 차단, 상태 `LIMITED`.
 - `resetAt` = 다음 태평양 자정을 UTC ISO로(프론트가 한국 시간으로 표시).
@@ -149,12 +169,15 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 
 | 이름 | 예/기본값 | 설명 |
 |---|---|---|
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/studynote?sslmode=require` | 비밀 |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/studynote?sslmode=require` | 비밀. Neon **직접 연결** 주소(풀러 주소를 쓸 땐 `&prepareThreshold=0` 필요) |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `4` | Neon 무료 연결 수 고려(3~5) |
+| `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` | `30000` | Neon이 잠들었다 깨는 시간 고려 |
+| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k` | Render 무료 512MB |
 | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | — | 비밀 |
 | `APP_OWNER_USERNAME` | — | 로그인 아이디 |
 | `APP_OWNER_PASSWORD_HASH` | `$2a$10$...` | BCrypt 해시, 비밀 |
 | `APP_COOKIE_SECURE` | `true`(운영) / `false`(로컬) | |
-| `AI_PROVIDER` | `fake` | 운영만 `gemini` |
+| `AI_PROVIDER` | `fake` | 운영만 `gemini`. CI 워크플로 env에 `fake` 고정 |
 | `GEMINI_API_KEY` | — | 비밀, Render에만 |
 | `GEMINI_SUMMARY_MODEL` | `gemini-3.5-flash-lite` | |
 | `GEMINI_QUIZ_MODEL` | `gemini-3.6-flash` | |
@@ -163,7 +186,7 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 | `AI_DAILY_REGEN_LIMIT` | `10` | 요약 다시 생성 + 퀴즈 다시 만들기 합산 |
 | `AI_MIN_INTERVAL_MS` | `4000` | 연속 호출 최소 간격 |
 | `AI_TIMEOUT_MS` | `25000` | |
-| `NOTE_BODY_MAX` | `20000` | 본문 최대 글자 수 |
+| `NOTE_BODY_MAX` | `20000` | 본문 최대 글자 수(UTF-16 길이) |
 
 레포에는 `.env.example`(값 없이 이름만)만 둔다. `.env`, `eval/`은 `.gitignore`.
 
@@ -173,24 +196,26 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 - 노트 본문·API 키를 로그에 남기지 않는다(Gemini 오류 로그는 상태 코드와 오류 이름만).
 - 무료 등급 입력은 구글 제품 개선에 쓰일 수 있음 → README·DEPLOY·로그인 화면에 고지(Chloe 시안).
 
-## 10. 개발 순서 초안
+## 10. 개발 순서 (확정)
 
-API.md를 계약으로 삼아 백엔드(Jay)와 프론트(Lily)가 동시에 진행한다. 프론트는 MSW 목으로 먼저 만들고, 백엔드가 붙으면 목을 끈다.
+API.md를 계약으로 삼아 백엔드(Jay)와 프론트(Lily)가 동시에 진행한다. 프론트는 MSW 목(메모리 DB + 시나리오 스위치)으로 먼저 만들고, 백엔드가 붙으면 목을 끈다.
+**각 P 단계의 완료 조건에 375px·PC 점검(가로 스크롤 없음, 퀴즈 버튼 48px)이 포함된다.**
 
 | 단계 | 백엔드 (Jay) | 프론트 (Lily) | 선행 |
 |---|---|---|---|
-| 0 | (Max) CI, Dockerfile, 한 서버 빌드 태스크 | — | — |
-| 1 | B1 뼈대: Gradle, Flyway V1, 오류 형식, SPA 포워딩, Testcontainers | P1 뼈대: Vite, Tailwind, Router, API 클라이언트(401·CSRF), MSW, 공통 레이아웃 | 0 |
-| 2 | B2 로그인(F1): Security, Session JDBC, 시도 제한 | P2 로그인 화면, 라우트 가드, next 복귀 | 1 |
-| 3 | B3 노트·태그 CRUD(F2~F4), 미리보기, 길이 제한 | P3 목록(태그 칩)·작성/수정(미리보기 탭, 이탈 경고)·상세(마크다운) | 1 |
-| 4 | B4 AI 기반: AiClient(Fake/Gemini), AiUsageService, ai_job 워커, `/api/ai/usage` | P4 사용량·한도 안내 컴포넌트 | 1 |
-| 5 | B5 요약(F5): 저장 시 작업, 다시 생성 | P5 상세 요약 상태(스켈레톤·실패·한도)·폴링 | 3, 4 |
-| 6 | B6 퀴즈 생성(F6): 스키마, QuizValidator, 근거 재생성, stale | P6 퀴즈 화면(한 문항씩, 생성 중·실패·오래됨) | 4 |
+| 0 | (Max) CI(백엔드 `-PskipFrontend`, `AI_PROVIDER=fake`), Dockerfile, GHCR 이미지 푸시, 한 서버 빌드 태스크 | — | — |
+| 1 | B1 뼈대: Gradle, Flyway V1(Spring Session 테이블 포함), 오류 형식, SPA 포워딩, `/actuator/health`, Testcontainers | P1 뼈대: Vite, Tailwind, Router, API 클라이언트(401·CSRF), `lib/errors.ts`·`lib/time.ts`, `components/ui/`, MSW(메모리 DB·시나리오), 공통 레이아웃 | 0 |
+| 2 | B2 로그인(F1): Security, CSRF 필터, Session JDBC, 시도 제한, forward headers | P2 로그인 화면, 라우트 가드, next 복귀 | 1 |
+| 3 | B3 노트·태그 CRUD(F2~F4), 미리보기, 길이 제한(UTF-16) | P3a 목록(태그 칩)·상세(마크다운 렌더러) | 1 |
+| 3' | — | P3b 작성/수정(미리보기 탭, 태그 입력, 길이 안내, 이탈 경고) | P3a |
+| 4 | B4 AI 기반: AiClient 인터페이스 + **FakeAiClient**, AiUsageService, ai_job 워커, `/api/ai/usage` | — | 1 |
+| 5 | B5 요약(F5): **GeminiAiClient(WireMock 테스트)**, 저장 시 작업, 다시 생성 | P5 상세 요약 상태(스켈레톤·실패·한도)·폴링 + 사용량·한도 안내(옛 P4 합침) | 3, 4 |
+| 6 | B6 퀴즈 생성(F6): 스키마, QuizValidator, 근거 재생성, 현재 퀴즈/생성 상태 분리, stale | P6 퀴즈 화면(한 문항씩, 생성 중·실패·오래됨·이전 퀴즈 풀기) | 5 |
 | 7 | B7 시도 제출·채점(F7), 최근 점수 | P7 결과 화면, 상세·목록 최근 점수 | 6 |
-| 8 | (Max) Render+Neon 배포, DEPLOY.md · (Iris) 평가셋 20개 | P8 375px·PC 점검(F8) | 7 |
+| 8 | (Max) Render+Neon 배포, DEPLOY.md · (Iris) 평가셋 20개 | P8 최종 점검(전 화면 375px·PC) | 7 |
 
 - 3과 4는 동시에 가능. B2와 B3도 서로 독립(인증 없이 먼저 개발 후 붙임).
-- 오너 할 일: B6 시작 전 Gemini API 키 발급(결제 수단 없는 프로젝트) + AI Studio에서 두 모델 무료 RPD 확인.
+- 오너 할 일: B5 시작 전 Gemini API 키 발급(결제 수단 없는 프로젝트) + AI Studio에서 두 모델 무료 RPD 확인.
 
 ## 11. 열린 질문
 
