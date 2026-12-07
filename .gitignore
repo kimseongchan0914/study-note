@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# backend
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+out/
+
+# frontend
+node_modules/
+dist/
+*.local
+
+# ide / os
+.idea/
+*.iml
+.vscode/
+.DS_Store
