@@ -2,8 +2,11 @@ package com.studynote.common
 
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.web.ErrorResponseException
+import org.springframework.web.ErrorResponse as SpringErrorResponse
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -60,22 +63,46 @@ class GlobalExceptionHandler {
     @ExceptionHandler(NoResourceFoundException::class, NoHandlerFoundException::class)
     fun handleNotFound(e: Exception) = respond(ErrorCode.NOT_FOUND)
 
-    // API.md §1 에 405·415 전용 코드가 없어 HTTP 상태는 그대로 두고 code 는 VALIDATION 으로 준다.
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
-    fun handleMethod(e: HttpRequestMethodNotSupportedException): ResponseEntity<ErrorResponse> =
-        ResponseEntity.status(e.statusCode).body(ErrorResponse.of(ErrorCode.VALIDATION, "지원하지 않는 메서드입니다."))
+    fun handleMethod(e: HttpRequestMethodNotSupportedException): ResponseEntity<ErrorResponse> {
+        val res = respond(ErrorCode.METHOD_NOT_ALLOWED)
+        val allowed = e.supportedHttpMethods
+        return if (allowed.isNullOrEmpty()) res else ResponseEntity.status(res.statusCode).allow(*allowed.toTypedArray()).body(res.body)
+    }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException::class)
-    fun handleMediaType(e: HttpMediaTypeNotSupportedException): ResponseEntity<ErrorResponse> =
-        ResponseEntity.status(e.statusCode).body(ErrorResponse.of(ErrorCode.VALIDATION, "지원하지 않는 Content-Type 입니다."))
+    fun handleMediaType(e: HttpMediaTypeNotSupportedException) = respond(ErrorCode.UNSUPPORTED_MEDIA_TYPE)
+
+    /**
+     * 상태를 가진 Spring 예외(ResponseStatusException 포함). 상태는 그대로 두고 code 만 [ErrorCode.forStatus]로 붙인다.
+     * reason 문구는 내부 사정이 섞일 수 있어 응답에 쓰지 않는다. 5xx 만 오류 로그.
+     */
+    @ExceptionHandler(ErrorResponseException::class)
+    fun handleStatus(
+        e: ErrorResponseException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ErrorResponse> = respondStatus(e, e.statusCode, request)
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(
         e: Exception,
         request: HttpServletRequest,
     ): ResponseEntity<ErrorResponse> {
+        // ErrorResponseException 이 아니면서 상태를 가진 Spring 예외(ServletRequestBindingException 등)도 상태를 지킨다.
+        if (e is SpringErrorResponse) return respondStatus(e, e.statusCode, request)
         log.error("Unhandled exception: {} {} -> {}", request.method, request.requestURI, describe(e))
         return respond(ErrorCode.INTERNAL)
+    }
+
+    private fun respondStatus(
+        e: Exception,
+        status: HttpStatusCode,
+        request: HttpServletRequest,
+    ): ResponseEntity<ErrorResponse> {
+        if (status.is5xxServerError) {
+            log.error("Server error status {}: {} {} -> {}", status.value(), request.method, request.requestURI, describe(e))
+        }
+        return ResponseEntity.status(status).body(ErrorResponse.of(ErrorCode.forStatus(status)))
     }
 
     private fun respond(

@@ -18,9 +18,21 @@ class SpaForwardTest : IntegrationTest() {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["/api/notes", "/api/notes/3", "/api", "/actuator/env", "/missing.js", "/assets/missing.css"])
-    fun `api·actuator·파일 경로는 포워드하지 않고 404 JSON`(path: String) {
+    @ValueSource(strings = ["/actuator/env", "/missing.js", "/assets/missing.css"])
+    fun `actuator·파일 경로는 포워드하지 않고 404 JSON`(path: String) {
         val res = rest.getForEntity(path, String::class.java)
+        assertThat(res.statusCode).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(res.body).contains("\"code\":\"NOT_FOUND\"").doesNotContain("study-note-test-index")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["/api/notes", "/api/notes/3", "/api"])
+    fun `api 경로는 포워드하지 않는다 - 로그인 전 401, 로그인 후 404 JSON`(path: String) {
+        val anonymous = rest.getForEntity(path, String::class.java)
+        assertThat(anonymous.statusCode).isEqualTo(HttpStatus.UNAUTHORIZED)
+        assertThat(anonymous.body).contains("\"code\":\"UNAUTHENTICATED\"").doesNotContain("study-note-test-index")
+
+        val res = loggedInClient().get(path)
         assertThat(res.statusCode).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(res.body).contains("\"code\":\"NOT_FOUND\"").doesNotContain("study-note-test-index")
     }

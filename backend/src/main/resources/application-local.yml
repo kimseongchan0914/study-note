@@ -6,3 +6,7 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/studynote}
     username: ${SPRING_DATASOURCE_USERNAME:studynote}
     password: ${SPRING_DATASOURCE_PASSWORD:studynote}
+
+# 로컬은 http 이므로 쿠키 Secure 를 끈다. 계정은 APP_OWNER_USERNAME / APP_OWNER_PASSWORD_HASH 환경변수로 준다.
+app:
+  cookie-secure: ${APP_COOKIE_SECURE:false}

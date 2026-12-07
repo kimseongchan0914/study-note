@@ -2,14 +2,15 @@ package com.studynote.common
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.studynote.ApiClient
 import com.studynote.IntegrationTest
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
-import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
@@ -20,6 +21,13 @@ import org.springframework.http.ResponseEntity
 class ErrorFormatTest : IntegrationTest() {
     @Autowired
     lateinit var mapper: ObjectMapper
+
+    private lateinit var client: ApiClient
+
+    @BeforeEach
+    fun login() {
+        client = loggedInClient()
+    }
 
     @Test
     fun `없는 API 경로는 404 NOT_FOUND`() {
@@ -52,6 +60,43 @@ class ErrorFormatTest : IntegrationTest() {
     }
 
     @Test
+    fun `지원하지 않는 메서드는 405 METHOD_NOT_ALLOWED`() {
+        val res = client.exchange(HttpMethod.DELETE, "/api/_probe/validate")
+        assertError(res, HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED")
+        assertThat(res.headers.allow).contains(HttpMethod.POST)
+    }
+
+    @Test
+    fun `JSON 이 아닌 본문은 415 UNSUPPORTED_MEDIA_TYPE`() {
+        val headers = HttpHeaders().apply { contentType = MediaType.TEXT_PLAIN }
+        val res = client.exchange(HttpMethod.POST, "/api/_probe/validate", "title=x", headers = headers)
+        assertError(res, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE")
+    }
+
+    @Test
+    fun `ResponseStatusException 은 상태를 지키고 4xx 는 맞는 코드, 5xx 만 INTERNAL`() {
+        val cases =
+            mapOf(
+                400 to "VALIDATION",
+                404 to "NOT_FOUND",
+                405 to "METHOD_NOT_ALLOWED",
+                409 to "VALIDATION",
+                415 to "UNSUPPORTED_MEDIA_TYPE",
+                503 to "INTERNAL",
+            )
+        for ((status, code) in cases) {
+            val res = get("/api/_probe/status/$status")
+            assertError(res, HttpStatus.valueOf(status), code)
+            assertThat(res.body).doesNotContain(ErrorProbeController.SECRET)
+        }
+    }
+
+    @Test
+    fun `상태를 가진 다른 Spring 예외(필수 헤더 없음)도 500 이 아니라 400 VALIDATION`() {
+        assertError(get("/api/_probe/header"), HttpStatus.BAD_REQUEST, "VALIDATION")
+    }
+
+    @Test
     fun `예상 못한 예외는 500 INTERNAL 이고 메시지는 응답·로그에 남지 않는다`(output: CapturedOutput) {
         val res = get("/api/_probe/boom")
         val err = assertError(res, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL")
@@ -63,18 +108,12 @@ class ErrorFormatTest : IntegrationTest() {
         assertThat(output.all).doesNotContain(ErrorProbeController.SECRET)
     }
 
-    private fun get(path: String) = rest.getForEntity(path, String::class.java)
+    private fun get(path: String) = client.get(path)
 
     private fun post(
         path: String,
         body: String,
-    ) = rest.exchange(path, HttpMethod.POST, json(body), String::class.java)
-
-    private fun json(body: String) =
-        HttpEntity(
-            body,
-            HttpHeaders().apply { contentType = MediaType.APPLICATION_JSON },
-        )
+    ) = client.post(path, body)
 
     private fun assertError(
         res: ResponseEntity<String>,

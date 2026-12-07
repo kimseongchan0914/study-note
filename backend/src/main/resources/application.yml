@@ -22,13 +22,35 @@ spring:
     jdbc:
       # 테이블은 Flyway V1 이 만든다.
       initialize-schema: never
+      # 만료된 세션 정리(10분마다)
+      cleanup-cron: "0 */10 * * * *"
   jackson:
     time-zone: UTC
   mvc:
     problemdetails:
       enabled: false
 
+# 로그인 계정·쿠키(ARCH 5·8장). 값은 환경변수로만 준다. 계정 값이 비면 앱이 뜨지 않는다.
+app:
+  owner:
+    username: ${APP_OWNER_USERNAME:}
+    password-hash: ${APP_OWNER_PASSWORD_HASH:}
+  cookie-secure: ${APP_COOKIE_SECURE:true}
+
 server:
+  # X-Forwarded-For 는 ClientIpResolver 가 맨 오른쪽 값만 직접 읽는다. Spring 이 왼쪽 값을 쓰거나 헤더를 지우지 않게 끈다.
+  forward-headers-strategy: none
+  servlet:
+    session:
+      # 마지막 사용 기준 14일(Spring Session JDBC 의 max_inactive_interval)
+      timeout: 14d
+      cookie:
+        name: SESSION
+        http-only: true
+        secure: ${app.cookie-secure}
+        same-site: lax
+        # 브라우저 쪽 만료. SessionCookieRefreshFilter 가 /api 요청마다 다시 써서 마지막 사용 기준으로 민다.
+        max-age: 14d
   error:
     include-message: never
     include-stacktrace: never
