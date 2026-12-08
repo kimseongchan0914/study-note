@@ -75,8 +75,8 @@ note:
 # AI(ARCH §4·§6·§8). 로컬·CI·테스트는 fake(고정 응답), 운영만 gemini(B5). 모델 이름·한도는 환경변수로만.
 ai:
   provider: ${AI_PROVIDER:fake}
-  daily-limit: ${AI_DAILY_LIMIT:50}
-  daily-regen-limit: ${AI_DAILY_REGEN_LIMIT:10}
+  daily-limit: ${AI_DAILY_LIMIT:20}
+  daily-regen-limit: ${AI_DAILY_REGEN_LIMIT:5}
   min-interval-ms: ${AI_MIN_INTERVAL_MS:4000}
   timeout-ms: ${AI_TIMEOUT_MS:25000}
   summary-model: ${GEMINI_SUMMARY_MODEL:gemini-3.5-flash-lite}

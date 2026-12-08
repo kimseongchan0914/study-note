@@ -68,15 +68,15 @@ class AiUsageServiceTest : IntegrationTest() {
     }
 
     @Test
-    fun `상한 경계 49 에서 50 으로 허용, 그다음은 거절하고 세지 않는다`() {
-        assertThat(props.dailyLimit).isEqualTo(50)
-        setDay(calls = 49)
-        usage.checkAvailable(props.summaryModel) // 49 → 통과
+    fun `상한 경계 limit-1 에서 limit 으로 허용, 그다음은 거절하고 세지 않는다`() {
+        val limit = props.dailyLimit // 설정값(AI_DAILY_LIMIT, 기본 20)
+        setDay(calls = limit - 1)
+        usage.checkAvailable(props.summaryModel) // limit-1 → 통과
         assertThat(usage.reserveCall(props.summaryModel)).isEqualTo(Reservation.Granted)
-        assertThat(row()!!.first).isEqualTo(50)
+        assertThat(row()!!.first).isEqualTo(limit)
 
         assertThat(usage.reserveCall(props.summaryModel)).isEqualTo(Reservation.Rejected(LimitReason.DAILY, reset))
-        assertThat(row()!!.first).isEqualTo(50)
+        assertThat(row()!!.first).isEqualTo(limit)
         assertThat(limitError { usage.checkAvailable(props.quizModel) }.meta["reason"]).isEqualTo("DAILY")
     }
 
@@ -95,20 +95,20 @@ class AiUsageServiceTest : IntegrationTest() {
         start.countDown()
         val granted = results.count { it.get(30, TimeUnit.SECONDS) == Reservation.Granted }
         pool.shutdown()
-        assertThat(granted).isEqualTo(50)
-        assertThat(row()!!.first).isEqualTo(50)
+        assertThat(granted).isEqualTo(props.dailyLimit)
+        assertThat(row()!!.first).isEqualTo(props.dailyLimit)
     }
 
     @Test
     fun `태평양 자정이 지나면 새 날짜 행에 센다`() {
         clock.setTo(reset.minusSeconds(1))
-        setDay(calls = 50)
+        setDay(calls = props.dailyLimit)
         assertThat(usage.reserveCall(props.summaryModel)).isInstanceOf(Reservation.Rejected::class.java)
 
         clock.advance(Duration.ofSeconds(1)) // 2026-12-08 00:00 PST
         assertThat(usage.reserveCall(props.summaryModel)).isEqualTo(Reservation.Granted)
         assertThat(row(LocalDate.parse("2026-12-08"))).isEqualTo(1 to 0)
-        assertThat(row()).isEqualTo(50 to 0)
+        assertThat(row()).isEqualTo(props.dailyLimit to 0)
         assertThat(usage.usage().resetAt).isEqualTo(Instant.parse("2026-12-09T08:00:00Z"))
     }
 
@@ -125,19 +125,19 @@ class AiUsageServiceTest : IntegrationTest() {
 
     @Test
     fun `재생성은 AI_DAILY_REGEN_LIMIT 까지, 넘으면 REGEN 으로 거절`() {
-        assertThat(props.dailyRegenLimit).isEqualTo(10)
-        repeat(10) { usage.admit(props.summaryModel, regenerate = true) }
+        val limit = props.dailyRegenLimit // 설정값(AI_DAILY_REGEN_LIMIT, 기본 5)
+        repeat(limit) { usage.admit(props.summaryModel, regenerate = true) }
         assertThat(limitError { usage.admit(props.summaryModel, regenerate = true) }.meta["reason"]).isEqualTo("REGEN")
-        assertThat(row()).isEqualTo(0 to 10)
+        assertThat(row()).isEqualTo(0 to limit)
         // 처음 생성 요청은 regens 와 상관없다
         usage.admit(props.summaryModel, regenerate = false)
     }
 
     @Test
     fun `하루 상한에 막힌 동안 재생성 요청은 regens 를 줄이지 않는다`() {
-        setDay(calls = 50, regens = 3)
+        setDay(calls = props.dailyLimit, regens = 3)
         assertThat(limitError { usage.admit(props.summaryModel, regenerate = true) }.meta["reason"]).isEqualTo("DAILY")
-        assertThat(row()).isEqualTo(50 to 3)
+        assertThat(row()).isEqualTo(props.dailyLimit to 3)
     }
 
     @Test
@@ -166,7 +166,7 @@ class AiUsageServiceTest : IntegrationTest() {
     fun `usage 는 기능별 차단을 따로 주고 blocked 는 둘 다 막혔을 때만 true`() {
         setDay(calls = 12, regens = 2)
         usage.usage().let {
-            assertThat(it).isEqualTo(AiUsageView(12, 50, 2, 10, reset, false, false, false, null))
+            assertThat(it).isEqualTo(AiUsageView(12, props.dailyLimit, 2, props.dailyRegenLimit, reset, false, false, false, null))
         }
 
         usage.blockModel(props.quizModel)
@@ -184,7 +184,7 @@ class AiUsageServiceTest : IntegrationTest() {
         }
 
         jdbc.execute("truncate ai_model_block")
-        jdbc.update("update ai_usage_day set calls = 50")
+        jdbc.update("update ai_usage_day set calls = ?", props.dailyLimit)
         usage.usage().let {
             assertThat(it.summaryBlocked).isTrue()
             assertThat(it.quizBlocked).isTrue()

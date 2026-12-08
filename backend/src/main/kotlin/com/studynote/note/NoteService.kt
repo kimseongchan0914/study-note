@@ -146,7 +146,7 @@ class NoteService(
             createdAt = note.createdAt,
             updatedAt = note.updatedAt,
             summary = summary,
-            quiz = quizService.currentQuiz(id),
+            quiz = quizService.currentQuiz(id, note.bodyHash),
             quizGeneration = quizService.generation(id, note.body),
             lastAttempt = quizService.lastAttempt(id),
             summaryRegenerated = summaryRegenerated,

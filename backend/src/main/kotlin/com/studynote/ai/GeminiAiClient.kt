@@ -2,9 +2,11 @@ package com.studynote.ai
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.studynote.quiz.QuizPrompt
+import com.studynote.quiz.QuizValidator
+import com.studynote.summary.SummaryPrompt
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.core.io.ClassPathResource
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
@@ -24,6 +26,7 @@ import java.time.Duration
  * - **재시도하지 않는다.** 한 번 호출한 결과만 준다: 429 → [AiResult.RateLimited], 408·5xx·타임아웃·연결 실패 → [AiResult.Temporary],
  *   그 밖의 4xx(400·401·403·404 …) → [AiResult.ConfigError], 해석 불가 → [AiResult.InvalidOutput].
  *   백오프 재시도·모델 차단은 [AiCallGate]가 한다(재시도도 reserveCall 로 센다).
+ * - **전송만 한다.** 프롬프트·스키마·응답 해석은 기능별 패키지([SummaryPrompt], [QuizPrompt]·[QuizValidator.parse])가 갖는다.
  * - 로그에는 노트 본문·프롬프트·응답 본문·키를 남기지 않는다. 오류는 HTTP 상태 코드와 오류 이름(`error.status`)만.
  */
 @Component
@@ -34,7 +37,6 @@ class GeminiAiClient(
     private val mapper: ObjectMapper,
 ) : AiClient {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val summaryPrompt = ClassPathResource(SUMMARY_PROMPT).getContentAsString(Charsets.UTF_8)
     private val rest: RestClient
 
     init {
@@ -58,17 +60,24 @@ class GeminiAiClient(
     }
 
     override fun summarize(body: String): AiResult<SummaryOutput> =
-        generate(props.summaryModel, summaryPrompt, body, SUMMARY_SCHEMA) { json ->
-            val lines = json.path("lines")
-            if (!lines.isArray || lines.any { !it.isTextual }) null else SummaryOutput(lines.map { it.textValue() })
-        }
+        generate(props.summaryModel, SummaryPrompt.system, body, SummaryPrompt.schema, SummaryPrompt::parse)
 
-    /** 퀴즈 프롬프트·스키마·검증은 B6(#15) 몫. 그 전까지 퀴즈 처리기가 없으므로 불리지 않는다. */
+    /**
+     * 처음 생성([keep] 없음)은 [QuizPrompt.initial], 근거 재요청은 [QuizPrompt.retry]로 새 문항 `count - keep.size`개만 요청한다.
+     * 결과는 keep(순서 그대로) + 새 문항. 문항 수·보기·근거 검증은 하지 않는다(처리기가 [com.studynote.quiz.QuizValidator]로).
+     */
     override fun generateQuiz(
         body: String,
         count: Int,
         keep: List<Question>,
-    ): AiResult<QuizOutput> = throw UnsupportedOperationException("quiz generation is implemented in B6 (#15)")
+        model: String?,
+    ): AiResult<QuizOutput> {
+        val fresh = count - keep.size
+        val prompt = if (keep.isEmpty()) QuizPrompt.initial(fresh) else QuizPrompt.retry(fresh, keep, mapper)
+        return generate(model ?: props.quizModel, prompt, body, QuizPrompt.schema(fresh)) { json ->
+            QuizValidator.parse(json)?.let { QuizOutput(keep + it.questions) }
+        }
+    }
 
     private fun <T> generate(
         model: String,
@@ -153,28 +162,10 @@ class GeminiAiClient(
 
     companion object {
         const val API_KEY_HEADER = "x-goog-api-key"
-        const val SUMMARY_PROMPT = "prompts/summary.txt"
         private const val MAX_RESPONSE_BYTES = 1 shl 20
         private val NAME = Regex("^[A-Za-z0-9_.]{1,64}$")
 
         /** 로그에 남길 이름: 짧은 영문 식별자만, 아니면 UNKNOWN */
         private fun safeName(s: String?): String = s?.takeIf { NAME.matches(it) } ?: "UNKNOWN"
-
-        /** 요약 응답 스키마(JSON Schema). 줄 수(3~5)는 처리기가 다시 검증한다. */
-        val SUMMARY_SCHEMA: Map<String, Any> =
-            mapOf(
-                "type" to "object",
-                "properties" to
-                    mapOf(
-                        "lines" to
-                            mapOf(
-                                "type" to "array",
-                                "items" to mapOf("type" to "string"),
-                                "minItems" to 3,
-                                "maxItems" to 5,
-                            ),
-                    ),
-                "required" to listOf("lines"),
-            )
     }
 }

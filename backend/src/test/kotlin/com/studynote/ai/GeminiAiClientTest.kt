@@ -199,6 +199,69 @@ class GeminiAiClientTest {
         wm.start()
     }
 
+    // ------------------------------------------------------------------ 퀴즈(전송만 — 프롬프트·스키마는 QuizPrompt)
+
+    private val quizPath = "/v1beta/models/${props.quizModel}:generateContent"
+
+    private fun quizJson(vararg tags: String) =
+        mapper.writeValueAsString(
+            mapOf(
+                "questions" to
+                    tags.map { t ->
+                        mapOf(
+                            "question" to "$t 질문",
+                            "options" to listOf("$t-1", "$t-2", "$t-3", "$t-4"),
+                            "answerIndex" to 1,
+                            "explanation" to "$t 해설",
+                            "evidence" to "$t 근거",
+                        )
+                    },
+            ),
+        )
+
+    @Test
+    fun `퀴즈 처음 생성 - 퀴즈 모델로 quiz 프롬프트·문항 수 스키마를 보내고 questions 를 준다`() {
+        wm.stubFor(post(urlPathEqualTo(quizPath)).willReturn(okJson(success(quizJson("a", "b", "c")))))
+        val result = client.generateQuiz(noteBody, 3, emptyList())
+        assertThat(result).isInstanceOf(AiResult.Success::class.java)
+        assertThat((result as AiResult.Success).value.questions.map { it.question }).containsExactly("a 질문", "b 질문", "c 질문")
+
+        val sent = mapper.readTree(wm.allServeEvents.single().request.bodyAsString)
+        assertThat(sent["contents"][0]["parts"][0]["text"].asText()).isEqualTo(noteBody)
+        assertThat(sent["systemInstruction"]["parts"][0]["text"].asText()).isEqualTo(com.studynote.quiz.QuizPrompt.initial(3))
+        assertThat(mapper.convertValue(sent["generationConfig"]["responseJsonSchema"], Map::class.java))
+            .isEqualTo(mapper.convertValue(com.studynote.quiz.QuizPrompt.schema(3), Map::class.java))
+    }
+
+    @Test
+    fun `근거 재요청 - 새 문항 수만큼만 요청하고 결과는 keep(순서 그대로) + 새 문항`() {
+        wm.stubFor(post(urlPathEqualTo(quizPath)).willReturn(okJson(success(quizJson("new")))))
+        val keep =
+            listOf("k1", "k2").map { Question("$it 질문", listOf("1", "2", "3", "4"), 0, "해설", "근거") }
+        val result = client.generateQuiz(noteBody, 3, keep) as AiResult.Success
+        assertThat(result.value.questions.map { it.question }).containsExactly("k1 질문", "k2 질문", "new 질문")
+
+        val sent = mapper.readTree(wm.allServeEvents.single().request.bodyAsString)
+        assertThat(sent["systemInstruction"]["parts"][0]["text"].asText()).isEqualTo(com.studynote.quiz.QuizPrompt.retry(1, keep, mapper))
+        assertThat(mapper.convertValue(sent["generationConfig"]["responseJsonSchema"], Map::class.java))
+            .isEqualTo(mapper.convertValue(com.studynote.quiz.QuizPrompt.schema(1), Map::class.java))
+    }
+
+    @Test
+    fun `퀴즈 모델을 넘기면(예비 모델) 그 모델 경로로 보낸다`() {
+        wm.stubFor(post(urlPathEqualTo("/v1beta/models/fallback-model:generateContent")).willReturn(okJson(success(quizJson("a", "b", "c")))))
+        assertThat(client.generateQuiz(noteBody, 3, emptyList(), "fallback-model")).isInstanceOf(AiResult.Success::class.java)
+        assertThat(wm.allServeEvents.single().request.url).isEqualTo("/v1beta/models/fallback-model:generateContent")
+    }
+
+    @Test
+    fun `퀴즈 응답을 해석할 수 없으면 InvalidOutput, 429 는 RateLimited`() {
+        wm.stubFor(post(urlPathEqualTo(quizPath)).willReturn(okJson(success("""{"questions":[{"question":"q"}]}"""))))
+        assertThat(client.generateQuiz(noteBody, 3, emptyList())).isInstanceOf(AiResult.InvalidOutput::class.java)
+        wm.stubFor(post(urlPathEqualTo(quizPath)).willReturn(aResponse().withStatus(429).withHeader("Content-Type", "application/json").withBody(error(429, "RESOURCE_EXHAUSTED"))))
+        assertThat(client.generateQuiz(noteBody, 3, emptyList())).isEqualTo(AiResult.RateLimited)
+    }
+
     @Test
     fun `잘못된 JSON 은 InvalidOutput - 응답 자체, 출력 text, 스키마 불일치, 후보 없음`() {
         val cases =

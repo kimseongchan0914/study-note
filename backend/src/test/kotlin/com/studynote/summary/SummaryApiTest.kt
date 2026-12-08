@@ -200,6 +200,7 @@ class SummaryApiTest : ApiTest() {
                 body: String,
                 count: Int,
                 keep: List<Question>,
+                model: String?,
             ): AiResult<QuizOutput> = error("not used")
         }
 
@@ -366,6 +367,7 @@ class SummaryApiTest : ApiTest() {
                     body: String,
                     count: Int,
                     keep: List<Question>,
+                    model: String?,
                 ): AiResult<QuizOutput> = error("not used")
             }
         return c to { n }

@@ -339,7 +339,7 @@ class AiJobWorkerTest : IntegrationTest() {
 
     @Test
     fun `하루 상한에 도달했으면 호출하지 않고 LIMITED, 작업은 FAILED(AI_LIMIT_REACHED)`() {
-        jdbc.update("insert into ai_usage_day values (?, 50, 0)", Date.valueOf(today))
+        jdbc.update("insert into ai_usage_day values (?, ?, 0)", Date.valueOf(today), props.dailyLimit)
         val handler = TestHandler()
         val n = note()
         val id = queue.enqueue(AiJobType.SUMMARY, n)
@@ -348,18 +348,18 @@ class AiJobWorkerTest : IntegrationTest() {
         assertThat(job(id)["last_error"]).isEqualTo("AI_LIMIT_REACHED")
         assertThat(handler.written[n]).isEqualTo("LIMITED")
         assertThat(fake.calls).isZero()
-        assertThat(calls()).isEqualTo(50)
+        assertThat(calls()).isEqualTo(props.dailyLimit)
     }
 
     @Test
-    fun `49회에서 두 번 부르는 작업은 첫 호출만 하고 LIMITED`() {
-        jdbc.update("insert into ai_usage_day values (?, 49, 0)", Date.valueOf(today))
+    fun `상한 1회 전에서 두 번 부르는 작업은 첫 호출만 하고 LIMITED`() {
+        jdbc.update("insert into ai_usage_day values (?, ?, 0)", Date.valueOf(today), props.dailyLimit - 1)
         val handler = TestHandler(calls = 2)
         val n = note()
         queue.enqueue(AiJobType.SUMMARY, n)
         worker(handler).tick()
         assertThat(fake.calls).isEqualTo(1)
-        assertThat(calls()).isEqualTo(50)
+        assertThat(calls()).isEqualTo(props.dailyLimit)
         assertThat(handler.written[n]).isEqualTo("LIMITED")
     }
 
