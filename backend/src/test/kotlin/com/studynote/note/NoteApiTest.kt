@@ -376,10 +376,8 @@ class NoteApiTest : ApiTest() {
         val id = create(tags = listOf("남는태그"))["id"].asLong()
         val quizId = insertQuiz(id)
         insertAttempt(quizId, 1, 3, "2026-12-07T09:00:00Z")
-        jdbc.update(
-            "insert into ai_job(type, note_id, status, run_after, created_at, updated_at) values ('SUMMARY', ?, 'QUEUED', now(), now(), now())",
-            id,
-        )
+        // 노트 생성이 요약 작업(SUMMARY, QUEUED)을 넣는다(B5)
+        assertThat(jdbc.queryForObject("select count(*) from ai_job where note_id = ? and status = 'QUEUED'", Long::class.java, id)).isOne()
 
         val res = delete("/api/notes/$id")
         assertThat(res.status).isEqualTo(204)

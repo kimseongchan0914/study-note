@@ -17,6 +17,21 @@ interface NoteRepository : JpaRepository<Note, Long> {
         @Param("id") id: Long,
     ): Int
 
+    /** AI 작업용: 실행 시점의 본문과 그 해시(태그는 읽지 않음). */
+    @Query("select new com.studynote.note.NoteContent(n.body, n.bodyHash) from Note n where n.id = :id")
+    fun findContent(
+        @Param("id") id: Long,
+    ): NoteContent?
+
+    /**
+     * 지금 커밋된 본문 해시를 읽고 노트 행을 공유 잠금한다(FOR SHARE).
+     * 본문을 바꾸는 트랜잭션(행 갱신 잠금)이 진행 중이면 그 커밋을 기다린 뒤 새 해시를 본다.
+     */
+    @Query(nativeQuery = true, value = "select body_hash from note where id = :id for share")
+    fun lockBodyHash(
+        @Param("id") id: Long,
+    ): String?
+
     @EntityGraph(attributePaths = ["tags"])
     fun findWithTagsById(id: Long): Note?
 
@@ -45,4 +60,10 @@ data class NoteRow(
     val title: String,
     val preview: String,
     val updatedAt: Instant,
+)
+
+/** AI 작업이 읽는 노트 본문(ARCH §4: 실행 시점 본문으로 생성) */
+data class NoteContent(
+    val body: String,
+    val bodyHash: String,
 )
