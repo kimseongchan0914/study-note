@@ -85,7 +85,11 @@ export function redirectToLogin(loginPath: string): void {
   onUnauthenticated(loginPath)
 }
 
-function handleUnauthenticated(loginPath: string): void {
+/**
+ * 401 처리 한 번(가로채기 → 없으면 기본 처리). apiRequest가 부르고, 자동 이동을 끈 요청(로그인 확인 me)의
+ * 401을 화면이 직접 넘길 때도 쓴다(RequireAuth: 이미 로그인 확인이 된 뒤의 401).
+ */
+export function handleUnauthenticated(loginPath: string): void {
   for (const interceptor of [...unauthenticatedInterceptors]) {
     if (interceptor(loginPath)) return
   }

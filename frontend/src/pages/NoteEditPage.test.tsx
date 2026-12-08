@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../api/queries'
 import type { NoteInput } from '../api/types'
 import { DELETE_DESCRIPTION, DELETED_TOAST } from '../components/notes/DeleteNoteDialog'
@@ -508,5 +509,82 @@ describe('세션 만료(401) 중 입력 보호(Chloe 확정 A안)', () => {
     expireSession('/notes/new')
     await api.get('/tags').catch(() => undefined)
     await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2Fnew'))
+  })
+})
+
+describe('로그인 확인(me) 재조회 401 — 재연결(refetchOnReconnect)', () => {
+  function expireSession(path: string) {
+    window.history.replaceState(null, '', path)
+    server.use(http.all('/api/*', () => errorResponse(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')))
+  }
+
+  /** me의 staleTime(10초)이 지난 뒤 오프라인 → 온라인(TanStack 기본 refetchOnReconnect) */
+  async function reconnectAfterStale() {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 11_000)
+    await act(async () => {
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+    })
+  }
+
+  afterEach(() => {
+    onlineManager.setOnline(true)
+    vi.useRealTimers()
+  })
+
+  it('입력 중 재연결 → me 401 → 배너, 입력 유지, 이동 없음(새 노트)', async () => {
+    const { user, router } = await openNew()
+    await user.type(titleInput(), '쓰던 제목')
+    expireSession('/notes/new')
+    await reconnectAfterStale()
+
+    expect(await screen.findByText(SESSION_EXPIRED_NOTICE)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(currentPath(router)).toBe('/notes/new')
+    expect(titleInput()).toHaveValue('쓰던 제목')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByRole('alert').filter((a) => a.textContent?.includes(SESSION_EXPIRED_NOTICE))).toHaveLength(1)
+  })
+
+  it('입력 중 재연결 → me 401(수정 화면)도 폼 유지', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp('/notes/3/edit')
+    await user.type(await screen.findByDisplayValue('N+1 문제와 fetch join'), '!')
+    expireSession('/notes/3/edit')
+    await reconnectAfterStale()
+
+    expect(await screen.findByText(SESSION_EXPIRED_NOTICE)).toBeInTheDocument()
+    expect(currentPath(router)).toBe('/notes/3/edit')
+    expect(titleInput()).toHaveValue('N+1 문제와 fetch join!')
+  })
+
+  it('입력 없음 → 재연결 me 401 → 바로 로그인(세션 만료 안내)', async () => {
+    const { router } = await openNew()
+    expireSession('/notes/new')
+    await reconnectAfterStale()
+    await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2Fnew'))
+    expect(await screen.findByText('다시 로그인해 주세요')).toBeInTheDocument()
+  })
+
+  it('이미 로그인 확인된 뒤 me 재조회가 네트워크 오류면 화면을 내리지 않는다', async () => {
+    const { user, router, queryClient } = await openNew()
+    await user.type(titleInput(), '쓰던 제목')
+    server.use(http.get('/api/auth/me', () => HttpResponse.error()))
+    await reconnectAfterStale()
+    // 네트워크 오류는 2번 다시 시도(약 3초) 뒤에 오류 상태가 된다.
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.me)?.status).toBe('error'), { timeout: 8000 })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(currentPath(router)).toBe('/notes/new')
+    expect(titleInput()).toHaveValue('쓰던 제목')
+    expect(screen.queryByText('다시 시도')).toBeNull()
+  }, 15_000)
+
+  it('처음 로딩 me 401 → 로그인(회귀, 세션 만료 안내 없음)', async () => {
+    resetMockState({ loggedIn: false })
+    const { router } = renderApp('/notes/new')
+    await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2Fnew'))
+    expect(screen.queryByText('다시 로그인해 주세요')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '제목' })).toBeNull()
   })
 })
