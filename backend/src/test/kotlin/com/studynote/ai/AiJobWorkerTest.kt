@@ -175,6 +175,26 @@ class AiJobWorkerTest : IntegrationTest() {
         assertThat(status(quiz)).isEqualTo("QUEUED")
     }
 
+    @Test
+    fun `처리기가 없는 종류의 작업이 큐 맨 앞에 있어도 뒤의 처리 가능한 작업을 막지 않는다`() {
+        val n = note()
+        // 가장 오래된(먼저 집힐 순서의) 작업은 처리기가 없는 QUIZ
+        val quiz = queue.enqueue(AiJobType.QUIZ, n)
+        jdbc.update("update ai_job set run_after = ? where id = ?", Timestamp.from(now.minusSeconds(60)), quiz)
+        val summary = queue.enqueue(AiJobType.SUMMARY, note())
+        val handler = TestHandler(type = AiJobType.SUMMARY)
+
+        assertThat(worker(handler).tick()).isTrue()
+        assertThat(handler.seen).containsExactly(summary)
+        assertThat(status(summary)).isEqualTo("DONE")
+        // QUIZ 는 집히지도(attempts 0) 실패하지도 않고 대기 그대로
+        assertThat(status(quiz)).isEqualTo("QUEUED")
+        assertThat(job(quiz)["attempts"]).isEqualTo(0)
+        // 집는 쿼리 자체가 처리기 있는 종류로 한정된다
+        assertThat(jobs.claimNext(listOf(AiJobType.SUMMARY), now)).isNull()
+        assertThat(jobs.claimNext(listOf(AiJobType.QUIZ), now)!!.id).isEqualTo(quiz)
+    }
+
     // ------------------------------------------------------------------ ① 간격
 
     @Test
