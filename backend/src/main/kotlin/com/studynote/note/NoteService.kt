@@ -107,6 +107,10 @@ class NoteService(
     }
 
     /** 요약·퀴즈·시도·작업·note_tag 는 DB 의 ON DELETE CASCADE 로 함께 지워진다(태그 자체는 남음). */
+    /** AI 워커가 작업 실행 전에 노트가 아직 있는지 본다(ARCH §4 ③). */
+    @Transactional(readOnly = true)
+    fun exists(id: Long): Boolean = notes.existsById(id)
+
     @Transactional
     fun delete(id: Long) {
         if (notes.deleteNoteById(id) == 0) throw ApiException.notFound("노트를 찾을 수 없습니다.")
