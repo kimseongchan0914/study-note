@@ -1,7 +1,8 @@
-# study-note 아키텍처 (v1.1)
+# study-note 아키텍처 (v1.2)
 
 작성: Leo(테크 리드) · 2026-12-07 · 상태: **확정 (설계 회의 반영 2026-12-07)**
 변경
+- v1.2: Gemini 키 발급(무료 등급), 무료 RPD 미확인으로 AI_DAILY_LIMIT 기본 20·AI_DAILY_REGEN_LIMIT 기본 5. 배포 후 RPD 확인해 재조정.
 - v1.1: Sean 리뷰 1차 반영(로그인 제한 IP 위조 방지·계정 전체 제한, ai_job 되돌림 유니크 충돌, 오래된 본문 요약 DONE 방지, Gemini 키 헤더 전달·공개 이미지 비밀 금지, CSRF·401 JSON, CSP, 태그 대소문자, reserveRegen 순서, 모델별 차단 표시, 정규화·프롬프트 규칙, 삭제된 노트 작업 처리).
 - v1.0: 설계 회의(Jay·Lily·Max) 반영. 퀴즈 "현재 퀴즈 = 최근 READY + 생성 상태 분리", CSRF 방식, ai_job 제약, 사용량 집계 시점, Render·Neon 설정, 개발 순서 재편.
 - v0.1: 초안.
@@ -196,8 +197,8 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 | `GEMINI_SUMMARY_MODEL` | `gemini-3.5-flash-lite` | |
 | `GEMINI_QUIZ_MODEL` | `gemini-3.6-flash` | |
 | `GEMINI_QUIZ_FALLBACK_MODEL` | 빈 값(끔) | 평가셋 결과로 결정 |
-| `AI_DAILY_LIMIT` | `50` | 최종값 = min(50, 모델 무료 RPD의 80%), 키 발급 후 확정 |
-| `AI_DAILY_REGEN_LIMIT` | `10` | 요약 다시 생성 + 퀴즈 다시 만들기 합산 |
+| `AI_DAILY_LIMIT` | `20` | 무료 RPD를 아직 모름(2026-12-08, AI Studio는 사용 기록 전 숫자를 보여 주지 않음) → 보수적 기본값 20. 배포 후 RPD가 보이면 min(50, RPD의 80%)로 다시 맞춘다(Iris) |
+| `AI_DAILY_REGEN_LIMIT` | `5` | 요약 다시 생성 + 퀴즈 다시 만들기 합산 |
 | `AI_MIN_INTERVAL_MS` | `4000` | 연속 호출 최소 간격 |
 | `AI_TIMEOUT_MS` | `25000` | |
 | `NOTE_BODY_MAX` | `20000` | 본문 최대 글자 수(UTF-16 길이) |

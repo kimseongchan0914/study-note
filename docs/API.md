@@ -1,7 +1,8 @@
-# study-note API 명세 (v1.2)
+# study-note API 명세 (v1.3)
 
 작성: Leo · 2026-12-07 · 상태: **확정 (설계 회의 반영 2026-12-07)**
 변경
+- v1.3: 예시의 하루 상한 20·재생성 5(보수적 기본값), VALIDATION에 그 밖의 4xx 포함.
 - v1.2: 오류 코드 `METHOD_NOT_ALLOWED`(405), `UNSUPPORTED_MEDIA_TYPE`(415) 추가, `VALIDATION` 범위 명시, 태그 순서(이름순) 명시.
 - v1.1: Sean 리뷰 1차 반영. `summary DONE`은 항상 현재 본문 기준, `next` 검사 강화, 목록 `size` 상한, 태그 대소문자 규칙, 사용량에 기능별 차단(`summaryBlocked`·`quizBlocked`), `FORBIDDEN` 코드, 화면별 표에 삭제 추가. 이전 퀴즈를 다시 푸는 API는 두지 않는다(결과 화면 버튼 제거, Chloe 합의).
 - v1.0: 퀴즈를 "현재 퀴즈(최근 READY)"와 "생성 상태(`quizGeneration`)"로 분리 — 다시 만들기가 실패해도 이전 퀴즈를 풀 수 있다. `expectedQuestionCount` 추가, CSRF 방식 확정, 본문 길이는 UTF-16, 화면별 API 표 보완.
@@ -23,7 +24,7 @@
 
 | HTTP | code | 언제 | meta / fields |
 |---|---|---|---|
-| 400 | `VALIDATION` | 필드 검증 실패, JSON 파싱 실패, 쿼리 값 형식 오류 | `fields`: `{ "title": "필수 항목" }`(파싱 실패면 null) |
+| 400 | `VALIDATION` | 필드 검증 실패, JSON 파싱 실패, 쿼리 값 형식 오류. 이 표에 없는 그 밖의 4xx(406, 413 등)도 이 코드(HTTP 상태는 원래 값) | `fields`: `{ "title": "필수 항목" }`(파싱 실패면 null) |
 | 400 | `NOTE_TOO_LONG` | 본문이 최대 글자 수 초과 | `length`, `max` |
 | 401 | `UNAUTHENTICATED` | 로그인 안 됨·세션 만료 | — |
 | 401 | `INVALID_CREDENTIALS` | 아이디·비밀번호 틀림 | `remainingAttempts` |
@@ -217,9 +218,9 @@ AI 생성이 **작업 도중** 실패하면 HTTP 오류가 아니라 요약·퀴
 ```json
 {
   "used": 12,
-  "limit": 50,
+  "limit": 20,
   "regenUsed": 2,
-  "regenLimit": 10,
+  "regenLimit": 5,
   "resetAt": "2026-12-08T08:00:00Z",
   "blocked": false,
   "summaryBlocked": false,
