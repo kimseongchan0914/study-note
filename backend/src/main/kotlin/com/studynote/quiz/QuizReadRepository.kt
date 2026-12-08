@@ -5,7 +5,7 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 /**
- * 퀴즈·시도 읽기 전용 조회. 엔티티(Quiz·QuizAttempt)는 B6·B7에서 만든다.
+ * 퀴즈·시도 읽기 전용 조회.
  * "노트의 최근 점수 = 그 노트 모든 퀴즈의 최신 시도"(ARCH §3)를 노트 수와 상관없이 쿼리 1번으로 구한다.
  */
 @Repository
