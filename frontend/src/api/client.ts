@@ -62,6 +62,36 @@ export function setUnauthenticatedHandler(handler: UnauthenticatedHandler): void
   onUnauthenticated = handler
 }
 
+/**
+ * 401 기본 처리(캐시 비우기 + 로그인 이동) 앞에서 먼저 묻는 가로채기.
+ * 하나라도 true를 돌려주면 기본 처리를 하지 않는다(오류는 그대로 throw된다).
+ * - 작성/수정 중 입력 보호: 바뀐 내용이 있는 동안 이동을 미루고 화면 안에 안내(useSessionExpiryGuard)
+ * - 나중에 같은 자리에: 로그아웃 중 늦게 도착한 401 무시 등(#21 P8)
+ */
+export type UnauthenticatedInterceptor = (loginPath: string) => boolean
+
+const unauthenticatedInterceptors = new Set<UnauthenticatedInterceptor>()
+
+/** 가로채기를 등록하고, 해제 함수를 돌려준다(useEffect cleanup에 그대로 쓴다). */
+export function addUnauthenticatedInterceptor(interceptor: UnauthenticatedInterceptor): () => void {
+  unauthenticatedInterceptors.add(interceptor)
+  return () => {
+    unauthenticatedInterceptors.delete(interceptor)
+  }
+}
+
+/** 기본 401 처리(main.tsx: 캐시 비우기 + 로그인 이동)를 직접 부른다. 가로챘던 화면이 사용자 확인 뒤에 쓴다. */
+export function redirectToLogin(loginPath: string): void {
+  onUnauthenticated(loginPath)
+}
+
+function handleUnauthenticated(loginPath: string): void {
+  for (const interceptor of [...unauthenticatedInterceptors]) {
+    if (interceptor(loginPath)) return
+  }
+  onUnauthenticated(loginPath)
+}
+
 function currentPath(): string {
   const { pathname, search } = window.location
   return pathname + search
@@ -149,7 +179,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (error.status === 401 && error.code === 'UNAUTHENTICATED' && options.redirectOnUnauthenticated !== false) {
       const here = currentPath()
       // 로그인 화면에서 부른 /api/auth/me 401은 정상 흐름이므로 다시 보내지 않는다.
-      if (window.location.pathname !== '/login') onUnauthenticated(loginPathFor(here))
+      if (window.location.pathname !== '/login') handleUnauthenticated(loginPathFor(here))
     }
     throw error
   }

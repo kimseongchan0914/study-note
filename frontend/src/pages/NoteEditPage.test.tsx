@@ -10,7 +10,9 @@ import { errorResponse, resetMockState } from '../mocks/handlers'
 import { setScenario } from '../mocks/scenario'
 import { setupMockServer } from '../test/mockServer'
 import { currentPath, renderApp } from '../test/renderApp'
-import { LEAVE_TITLE, SAVE_FAILED_TOAST, TAGS_FULL_HINT } from '../lib/noteForm'
+import { LEAVE_TITLE, SAVE_FAILED_TOAST, SESSION_EXPIRED_NOTICE, TAGS_FULL_HINT } from '../lib/noteForm'
+import { api } from '../api/client'
+import { queryKeys } from '../api/queries'
 import { EMPTY_PREVIEW, SAVED_REGENERATING_TOAST, SAVED_TOAST } from './NoteEditPage'
 
 const server = setupMockServer()
@@ -399,5 +401,112 @@ describe('노트 수정', () => {
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: '삭제' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('문제가 생겼어요. 다시 시도해 주세요.')
+  })
+})
+
+describe('세션 만료(401) 중 입력 보호(Chloe 확정 A안)', () => {
+  /** 이 뒤로 모든 API가 401(세션 만료). client.ts는 window.location으로 next를 만든다. */
+  function expireSession(path: string) {
+    window.history.replaceState(null, '', path)
+    server.use(http.all('/api/*', () => errorResponse(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')))
+  }
+
+  function expectSingleBanner() {
+    const alerts = screen.getAllByRole('alert').filter((a) => a.textContent?.includes(SESSION_EXPIRED_NOTICE))
+    expect(alerts).toHaveLength(1)
+    const banner = alerts[0]
+    expect(within(banner).queryByRole('button', { name: '닫기' })).toBeNull()
+    expect(within(banner).getByRole('button', { name: '다시 로그인' })).toBeInTheDocument()
+    return banner
+  }
+
+  it('새 노트: 저장 중 401 → 이동 없이 배너, 다시 401이 와도 모달 없음, 저장은 나가기 경고 → 계속 쓰기면 입력 유지', async () => {
+    const { user, router, queryClient } = await openNew()
+    await user.type(titleInput(), '쓰던 제목')
+    await user.type(bodyInput(), '쓰던 본문')
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.tags)).toBeDefined())
+    expireSession('/notes/new')
+
+    await user.click(saveButton())
+    expect(await screen.findByText(SESSION_EXPIRED_NOTICE)).toBeInTheDocument()
+    expectSingleBanner()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(currentPath(router)).toBe('/notes/new')
+    expect(queryClient.getQueryData(queryKeys.tags)).toBeDefined() // 캐시를 비우지 않았다
+    expect(screen.queryByText(SAVE_FAILED_TOAST)).toBeNull()
+
+    // 뒤에서 또 401(태그 다시 읽기 등): 모달·이동·배너 추가 없음
+    await api.get('/tags').catch(() => undefined)
+    await api.get('/ai/usage').catch(() => undefined)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(currentPath(router)).toBe('/notes/new')
+    expectSingleBanner()
+
+    // 만료 뒤 저장 → 나가기 경고 → 계속 쓰기
+    await user.click(saveButton())
+    const dialog = await screen.findByRole('dialog', { name: LEAVE_TITLE })
+    await user.click(within(dialog).getByRole('button', { name: '계속 쓰기' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(titleInput()).toHaveValue('쓰던 제목')
+    expect(bodyInput()).toHaveValue('쓰던 본문')
+    await user.type(bodyInput(), '!') // 계속 쓸 수 있다
+    await api.get('/tags').catch(() => undefined)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // 배너의 "다시 로그인" → 나가기 경고 → 나가기 → /login?next=지금 화면
+    await user.click(within(expectSingleBanner()).getByRole('button', { name: '다시 로그인' }))
+    await user.click(within(await screen.findByRole('dialog', { name: LEAVE_TITLE })).getByRole('button', { name: '나가기' }))
+    await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2Fnew'))
+    expect(await screen.findByText('다시 로그인해 주세요')).toBeInTheDocument()
+    expect(queryClient.getQueryData(queryKeys.tags)).toBeUndefined() // 나갈 때 비운다
+  })
+
+  it('수정: 401 뒤에도 폼이 내려가지 않음(노트 쿼리가 비어도), 뒤로 → 계속 쓰기 유지, 나가기는 로그인으로', async () => {
+    const user = userEvent.setup()
+    const { router, queryClient } = renderApp('/notes/3/edit')
+    await user.type(await screen.findByDisplayValue('N+1 문제와 fetch join'), ' 수정')
+    expireSession('/notes/3/edit')
+
+    await api.get('/notes/3').catch(() => undefined)
+    expect(await screen.findByText(SESSION_EXPIRED_NOTICE)).toBeInTheDocument()
+    expectSingleBanner()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // 노트 쿼리가 비어도(예전 clear 동작) 폼과 입력은 그대로
+    queryClient.removeQueries({ queryKey: queryKeys.note(3) })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(titleInput()).toHaveValue('N+1 문제와 fetch join 수정')
+    expect(screen.queryByRole('status', { name: '노트 불러오는 중' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '뒤로' }))
+    await user.click(within(await screen.findByRole('dialog', { name: LEAVE_TITLE })).getByRole('button', { name: '계속 쓰기' }))
+    expect(currentPath(router)).toBe('/notes/3/edit')
+    expect(titleInput()).toHaveValue('N+1 문제와 fetch join 수정')
+    await api.get('/notes/3').catch(() => undefined)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '뒤로' }))
+    await user.click(within(await screen.findByRole('dialog', { name: LEAVE_TITLE })).getByRole('button', { name: '나가기' }))
+    await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2F3%2Fedit'))
+  })
+
+  it('바뀐 내용이 없으면 401에 바로 로그인으로(회귀)', async () => {
+    const { router } = renderApp('/notes/3/edit')
+    await screen.findByDisplayValue('N+1 문제와 fetch join')
+    expireSession('/notes/3/edit')
+    await api.get('/notes/3').catch(() => undefined)
+    await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2F3%2Fedit'))
+    expect(screen.queryByText(SESSION_EXPIRED_NOTICE)).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('새 노트에 아무것도 안 썼으면 401에 바로 로그인으로(회귀)', async () => {
+    const { router } = await openNew()
+    expireSession('/notes/new')
+    await api.get('/tags').catch(() => undefined)
+    await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2Fnew'))
   })
 })

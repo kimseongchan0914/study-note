@@ -16,6 +16,8 @@ export const TITLE_REQUIRED = '제목을 입력해 주세요'
 export const BODY_REQUIRED = '본문을 입력해 주세요'
 export const SAVE_FAILED_TOAST = '저장하지 못했어요. 다시 시도해 주세요'
 export const LEAVE_TITLE = '저장하지 않은 내용이 있어요. 나갈까요?'
+/** 작성 중 세션 만료(401) 안내(Chloe 확정, PR #38) */
+export const SESSION_EXPIRED_NOTICE = '로그인이 만료됐어요. 쓰던 내용을 복사해 두고 다시 로그인해 주세요.'
 export const TAGS_FULL_HINT = `태그는 ${TAGS_MAX}개까지 넣을 수 있어요`
 
 const numberFormat = new Intl.NumberFormat('ko-KR')

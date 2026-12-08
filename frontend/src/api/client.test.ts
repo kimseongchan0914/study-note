@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiRequest, api, readCsrfToken, setUnauthenticatedHandler } from './client'
+import {
+  ApiError,
+  addUnauthenticatedInterceptor,
+  apiRequest,
+  api,
+  readCsrfToken,
+  redirectToLogin,
+  setUnauthenticatedHandler,
+} from './client'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -172,6 +180,30 @@ describe('401 리다이렉트', () => {
     const err = await rejection(api.get('/notes/3'))
     expect(err).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' })
     expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F3%3Ftab%3Dquiz')
+  })
+
+  it('가로채기가 true면 기본 처리(이동)를 하지 않고 오류만 던진다, 해제하면 다시 이동', async () => {
+    window.history.replaceState(null, '', '/notes/new')
+    fetchMock.mockImplementation(async () => unauth())
+    const seen: string[] = []
+    const remove = addUnauthenticatedInterceptor((loginPath) => {
+      seen.push(loginPath)
+      return true
+    })
+    const pass = addUnauthenticatedInterceptor(() => false)
+    expect(await rejection(api.get('/tags'))).toMatchObject({ code: 'UNAUTHENTICATED' })
+    expect(seen).toEqual(['/login?next=%2Fnotes%2Fnew'])
+    expect(redirect).not.toHaveBeenCalled()
+
+    remove()
+    await rejection(api.get('/tags'))
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2Fnew')
+    pass()
+  })
+
+  it('redirectToLogin은 설정한 기본 처리기를 부른다', () => {
+    redirectToLogin('/login?next=%2Fnotes%2F1%2Fedit')
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1%2Fedit')
   })
 
   it('현재 경로가 "/"면 next 없이 /login', async () => {
