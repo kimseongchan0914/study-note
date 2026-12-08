@@ -60,12 +60,16 @@ class AiUsageService(
 
     /** API 생성 요청 사전 확인: 오늘 calls 가 상한이거나 [model]이 막혀 있으면 429 AI_LIMIT_REACHED. 아무것도 세지 않는다. */
     @Transactional(readOnly = true)
-    fun checkAvailable(model: String) {
+    fun checkAvailable(model: String) = checkAvailable(listOf(model))
+
+    /** [models](기본 모델 + 예비 모델) 중 하나라도 막혀 있지 않으면 통과. 전부 막혔으면 PROVIDER. */
+    @Transactional(readOnly = true)
+    fun checkAvailable(models: List<String>) {
         val now = Instant.now(clock)
         val reason =
             when {
                 usedCalls(now) >= props.dailyLimit -> LimitReason.DAILY
-                isBlocked(model, now) -> LimitReason.PROVIDER
+                blockedModels(now).containsAll(models) -> LimitReason.PROVIDER
                 else -> return
             }
         throw limitReached(reason, nextReset(now))
@@ -99,8 +103,15 @@ class AiUsageService(
     fun admit(
         model: String,
         regenerate: Boolean,
+    ) = admit(listOf(model), regenerate)
+
+    /** [admit]의 예비 모델 포함판: [models]가 전부 막혔을 때만 PROVIDER 로 거절한다(퀴즈). */
+    @Transactional
+    fun admit(
+        models: List<String>,
+        regenerate: Boolean,
     ) {
-        checkAvailable(model)
+        checkAvailable(models)
         if (regenerate) reserveRegen()
     }
 
@@ -131,7 +142,8 @@ class AiUsageService(
         val blockedModels = blockedModels(now)
         val daily = row.first >= props.dailyLimit
         val summaryBlocked = daily || props.summaryModel in blockedModels
-        val quizBlocked = daily || props.quizModel in blockedModels
+        // 예비 퀴즈 모델(값이 있을 때만)이 살아 있으면 퀴즈 모델이 막혀도 퀴즈는 막히지 않는다.
+        val quizBlocked = daily || blockedModels.containsAll(props.quizModels)
         return AiUsageView(
             used = row.first,
             limit = props.dailyLimit,

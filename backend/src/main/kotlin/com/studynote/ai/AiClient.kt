@@ -14,11 +14,13 @@ interface AiClient {
      * [keep]: 근거 재요청 때 이미 통과한 문항(처음 생성이면 빈 목록). 구현은 keep 을 프롬프트에 넣어 겹치지 않는
      * 새 문항 `count - keep.size`개만 요청하고(프롬프트·스키마는 [com.studynote.quiz.QuizPrompt]), 결과는 **keep(순서 그대로) + 새 문항** = [count]개.
      * 응답을 해석할 수 없으면 [AiResult.InvalidOutput]. 문항 수·보기·근거가 틀린 응답도 Success 로 주고 검증기가 거른다.
+     * [model]: 부를 모델. null 이면 퀴즈 모델(GEMINI_QUIZ_MODEL). 처리기가 예비 모델(GEMINI_QUIZ_FALLBACK_MODEL)로 바꿀 때 준다.
      */
     fun generateQuiz(
         body: String,
         count: Int,
         keep: List<Question>,
+        model: String? = null,
     ): AiResult<QuizOutput>
 }
 

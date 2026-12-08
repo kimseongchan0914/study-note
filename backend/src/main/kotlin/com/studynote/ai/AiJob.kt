@@ -189,6 +189,20 @@ class AiJobQueue(
             ?: error("ai_job enqueue failed: note=$noteId type=$type")
     }
 
+    /**
+     * 새 대상([targetId], 예: 새 quiz 행)에 대한 작업을 넣는다. 기존 대기 작업은 **재사용하지 않는다**(다른 대상을 가리키므로).
+     * 같은 노트·종류의 QUEUED 가 이미 있으면 예외 — 퀴즈 POST 는 노트 행을 잠그고 "생성 중이 아님"을 확인한 뒤에만 부르므로
+     * 그 경우는 생기지 않는다(QUIZ 대기 작업은 그 퀴즈가 GENERATING 인 동안만 있다).
+     */
+    @Transactional
+    fun enqueueNew(
+        type: AiJobType,
+        noteId: Long,
+        targetId: Long,
+    ): Long =
+        jobs.insertQueued(type, noteId, targetId, Instant.now(clock).truncatedTo(ChronoUnit.MICROS))
+            ?: error("ai_job already queued: note=$noteId type=$type")
+
     /** 같은 노트·종류의 대기(QUEUED) 작업이 있는가 */
     @Transactional(readOnly = true)
     fun hasQueued(

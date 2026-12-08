@@ -4,6 +4,7 @@ import com.studynote.common.PlainText
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -61,7 +62,11 @@ class FakeAiClient : AiClient {
     /** 지금까지 받은 호출 수(summarize + generateQuiz) */
     val calls: Int get() = callCount.get()
 
+    /** generateQuiz 가 받은 모델(호출 순서, null 이면 [DEFAULT_QUIZ_MODEL]) */
+    val quizModels = CopyOnWriteArrayList<String>()
+
     fun reset() {
+        quizModels.clear()
         plan.clear()
         callCount.set(0)
         timeoutDelayMs = 0
@@ -77,8 +82,10 @@ class FakeAiClient : AiClient {
         body: String,
         count: Int,
         keep: List<Question>,
-    ): AiResult<QuizOutput> =
-        respond { step ->
+        model: String?,
+    ): AiResult<QuizOutput> {
+        quizModels.add(model ?: DEFAULT_QUIZ_MODEL)
+        return respond { step ->
             val evidences = sentences(body).filter { it.length >= MIN_EVIDENCE }.ifEmpty { listOf(PlainText.normalize(body)) }
             val made =
                 (keep.size until count).map { i ->
@@ -101,6 +108,7 @@ class FakeAiClient : AiClient {
                 else -> QuizOutput(questions)
             }
         }
+    }
 
     private fun <T> respond(success: (Step) -> T): AiResult<T> {
         callCount.incrementAndGet()
@@ -121,6 +129,7 @@ class FakeAiClient : AiClient {
     companion object {
         const val SUMMARY_LINES = 3
         const val MIN_EVIDENCE = 20
+        const val DEFAULT_QUIZ_MODEL = "(default)"
 
         /** 근거 실패 모드에서 쓰는, 노트에 없을 법한 20자 이상 문장 */
         const val FAKE_EVIDENCE = "이 문장은 노트 본문 어디에도 적혀 있지 않은 지어낸 근거입니다."

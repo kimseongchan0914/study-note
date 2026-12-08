@@ -38,10 +38,11 @@ sealed interface GateResult<out T> {
  * 3. 호출
  *
  * 429·503·타임아웃 백오프 재시도는 클라이언트가 아니라 여기서 한다(B5 결정: 재시도도 reserveCall 로 1회 센다).
- * 첫 결과가 [AiResult.RateLimited]·[AiResult.Temporary]면 직전 호출 후 max(간격, [AiProperties.retryBackoffMs])를 기다린 뒤
+ * 첫 결과가 [AiResult.RateLimited]·[AiResult.Temporary]면 직전 호출이 끝난 뒤 max(간격, [AiProperties.retryBackoffMs])를 기다린 뒤
  * 다시 예약하고 한 번 더 부른다. 재시도 예약이 거절이면 [GateResult.Rejected](LIMITED).
  * 최종 결과가 [AiResult.RateLimited]일 때만 그 모델을 다음 태평양 자정까지 막는다(첫 429 로는 막지 않음).
  *
+ * "직전 호출 시각"은 호출이 끝난 시각이다(타임아웃으로 오래 걸린 호출 뒤에도 간격·백오프를 다 기다린다, #31 리뷰).
  * 직전 호출 시각은 메모리에 둔다(서버 1대). 워커는 틱마다 [readyForNext]로 간격을 먼저 확인한다(①).
  */
 @Component
@@ -55,7 +56,7 @@ class AiCallGate(
 
     private val interval: Duration get() = Duration.ofMillis(props.minIntervalMs)
 
-    /** 직전 호출 후 최소 간격이 지났는가(호출한 적 없으면 true) */
+    /** 직전 호출이 끝난 뒤 최소 간격이 지났는가(호출한 적 없으면 true) */
     fun readyForNext(): Boolean = remaining(interval).isZero
 
     fun <T> call(
@@ -82,7 +83,12 @@ class AiCallGate(
         val reservation = usage.reserveCall(model)
         if (reservation is Reservation.Rejected) return GateResult.Rejected(reservation.reason)
         lastCallAt.set(Instant.now(clock))
-        return GateResult.Called(invoke())
+        try {
+            return GateResult.Called(invoke())
+        } finally {
+            // 간격·백오프는 호출이 **끝난** 시각부터 잰다 — 25초 타임아웃 뒤에도 재시도 전에 백오프만큼 기다린다.
+            lastCallAt.set(Instant.now(clock))
+        }
     }
 
     /** 테스트용: 직전 호출 기록을 지운다. */

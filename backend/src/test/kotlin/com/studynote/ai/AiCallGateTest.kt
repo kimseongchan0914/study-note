@@ -82,6 +82,29 @@ class AiCallGateTest : IntegrationTest() {
     }
 
     @Test
+    fun `백오프는 호출이 끝난 시각부터 잰다 - 오래 걸린 타임아웃 뒤에도 재시도 전에 백오프를 다 기다린다`() {
+        var n = 0
+        val r =
+            gate.call(props.summaryModel) {
+                // 첫 호출은 타임아웃(25초 걸림), 재시도는 바로 성공
+                if (n++ == 0) {
+                    clock.advance(Duration.ofMillis(props.timeoutMs))
+                    AiResult.Temporary
+                } else {
+                    AiResult.Success(SummaryOutput(listOf("a", "b", "c")))
+                }
+            }
+        assertThat(r.failReason).isNull()
+        assertThat(n).isEqualTo(2)
+        // 호출 시작 기준이었다면 25초 > 백오프라 기다리지 않았을 것
+        assertThat(sleeper.sleeps).containsExactly(Duration.ofMillis(maxOf(props.minIntervalMs, props.retryBackoffMs)))
+        // 다음 틱의 간격도 끝난 시각 기준
+        assertThat(gate.readyForNext()).isFalse()
+        clock.advance(Duration.ofMillis(props.minIntervalMs))
+        assertThat(gate.readyForNext()).isTrue()
+    }
+
+    @Test
     fun `설정 오류·형식 오류는 재시도하지 않는다`() {
         fake.failNext(FakeAiClient.Mode.CONFIG_ERROR, FakeAiClient.Mode.INVALID_OUTPUT)
         assertThat(summarize().failReason).isEqualTo(FailReason.AI_CONFIG_ERROR)

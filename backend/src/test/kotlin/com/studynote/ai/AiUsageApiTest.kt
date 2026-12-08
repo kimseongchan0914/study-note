@@ -33,9 +33,9 @@ class AiUsageApiTest : ApiTest() {
             "used", "limit", "regenUsed", "regenLimit", "resetAt", "blocked", "summaryBlocked", "quizBlocked", "blockedReason",
         )
         assertThat(j["used"].asInt()).isEqualTo(12)
-        assertThat(j["limit"].asInt()).isEqualTo(50)
+        assertThat(j["limit"].asInt()).isEqualTo(props.dailyLimit)
         assertThat(j["regenUsed"].asInt()).isEqualTo(2)
-        assertThat(j["regenLimit"].asInt()).isEqualTo(10)
+        assertThat(j["regenLimit"].asInt()).isEqualTo(props.dailyRegenLimit)
         assertThat(j["resetAt"].asText()).isEqualTo("2026-12-08T08:00:00Z")
         assertThat(j["blocked"].asBoolean()).isFalse()
         assertThat(j["summaryBlocked"].asBoolean()).isFalse()
@@ -57,7 +57,7 @@ class AiUsageApiTest : ApiTest() {
 
     @Test
     fun `AI_LIMIT_REACHED 오류는 meta 에 reason 과 resetAt 을 준다`() {
-        jdbc.update("insert into ai_usage_day values (?, 50, 0)", Date.valueOf(LocalDate.parse("2026-12-07")))
+        jdbc.update("insert into ai_usage_day values (?, ?, 0)", Date.valueOf(LocalDate.parse("2026-12-07")), props.dailyLimit)
         val e = runCatching { usage.checkAvailable(props.summaryModel) }.exceptionOrNull() as com.studynote.common.ApiException
         assertThat(e.status).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
         // 직렬화 형태: resetAt 은 UTC ISO 문자열
