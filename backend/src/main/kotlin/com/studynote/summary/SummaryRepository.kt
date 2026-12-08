@@ -23,6 +23,12 @@ interface SummaryRepository : JpaRepository<Summary, Long> {
         @Param("now") now: Instant,
     ): Int
 
+    /** 다시 생성 요청: 요약 행을 잠그고 상태를 읽는다(두 번 눌러도 한 번만 센다). 행이 없으면(노트 없음) null. */
+    @Query(nativeQuery = true, value = "select status from summary where note_id = :noteId for update")
+    fun lockStatus(
+        @Param("noteId") noteId: Long,
+    ): String?
+
     @Query("select s.noteId, s.status from Summary s where s.noteId in :noteIds")
     fun findStatuses(
         @Param("noteIds") noteIds: Collection<Long>,

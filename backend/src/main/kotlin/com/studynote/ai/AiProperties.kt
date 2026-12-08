@@ -14,6 +14,8 @@ data class AiProperties(
     val dailyRegenLimit: Int = 10,
     val minIntervalMs: Long = 4_000,
     val timeoutMs: Long = 25_000,
+    /** 429·503·타임아웃 뒤 재시도 전 대기(직전 호출 기준, 간격보다 짧으면 간격). 환경변수 없음 — 내부 기본값. */
+    val retryBackoffMs: Long = 5_000,
     val summaryModel: String = "gemini-3.5-flash-lite",
     val quizModel: String = "gemini-3.6-flash",
     /** 빈 값이면 끔 */

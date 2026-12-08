@@ -375,7 +375,8 @@ class AiJobWorkerTest : IntegrationTest() {
                 FakeAiClient.Mode.INVALID_OUTPUT to "AI_INVALID_OUTPUT",
             )
         for ((mode, reason) in cases) {
-            fake.failNext(mode)
+            // 503·타임아웃은 게이트가 1회 다시 부르므로 두 번 실패시킨다
+            if (mode == FakeAiClient.Mode.TEMPORARY || mode == FakeAiClient.Mode.TIMEOUT) fake.failNext(mode, mode) else fake.failNext(mode)
             val n = note()
             val id = queue.enqueue(AiJobType.SUMMARY, n)
             assertThat(w.tick()).isTrue()
@@ -384,14 +385,14 @@ class AiJobWorkerTest : IntegrationTest() {
             assertThat(handler.written[n]).isEqualTo("FAILED")
             clock.advance(Duration.ofMillis(props.minIntervalMs))
         }
-        assertThat(calls()).isEqualTo(4)
+        assertThat(calls()).isEqualTo(6)
     }
 
     @Test
-    fun `제공자 429 면 그 모델을 다음 태평양 자정까지 막고 이후 작업은 호출 없이 LIMITED`() {
+    fun `제공자 429 가 재시도 뒤에도 429 면 그 모델을 다음 태평양 자정까지 막고 이후 작업은 호출 없이 LIMITED`() {
         val handler = TestHandler()
         val w = worker(handler)
-        fake.failNext(FakeAiClient.Mode.RATE_LIMITED)
+        fake.failNext(FakeAiClient.Mode.RATE_LIMITED, FakeAiClient.Mode.RATE_LIMITED)
         val first = queue.enqueue(AiJobType.SUMMARY, note())
         w.tick()
         assertThat(job(first)["last_error"]).isEqualTo("AI_LIMIT_REACHED")
@@ -407,8 +408,8 @@ class AiJobWorkerTest : IntegrationTest() {
         w.tick()
         assertThat(job(second)["status"]).isEqualTo("FAILED")
         assertThat(handler.written[n]).isEqualTo("LIMITED")
-        assertThat(fake.calls).isEqualTo(1)
-        assertThat(calls()).isEqualTo(1)
+        assertThat(fake.calls).isEqualTo(2)
+        assertThat(calls()).isEqualTo(2)
     }
 
     @Test

@@ -32,10 +32,15 @@ sealed interface GateResult<out T> {
 
 /**
  * 모든 AI 호출이 지나는 문(ARCH §4 ④⑤). 작업 처리기([AiJobHandler])는 [AiClient]를 직접 부르지 않고 [call] 안에서 부른다.
- * 호출마다(형식 재시도·근거 재요청 포함):
+ * 호출마다(형식 재시도·근거 재요청·백오프 재시도 포함):
  * 1. 직전 호출 후 AI_MIN_INTERVAL_MS 가 안 지났으면 남은 시간만큼 기다림
  * 2. [AiUsageService.reserveCall] — 거절이면 호출하지 않고 [GateResult.Rejected]
- * 3. 호출. 결과가 [AiResult.RateLimited]면 그 모델을 다음 태평양 자정까지 막음
+ * 3. 호출
+ *
+ * 429·503·타임아웃 백오프 재시도는 클라이언트가 아니라 여기서 한다(B5 결정: 재시도도 reserveCall 로 1회 센다).
+ * 첫 결과가 [AiResult.RateLimited]·[AiResult.Temporary]면 직전 호출 후 max(간격, [AiProperties.retryBackoffMs])를 기다린 뒤
+ * 다시 예약하고 한 번 더 부른다. 재시도 예약이 거절이면 [GateResult.Rejected](LIMITED).
+ * 최종 결과가 [AiResult.RateLimited]일 때만 그 모델을 다음 태평양 자정까지 막는다(첫 429 로는 막지 않음).
  *
  * 직전 호출 시각은 메모리에 둔다(서버 1대). 워커는 틱마다 [readyForNext]로 간격을 먼저 확인한다(①).
  */
@@ -51,27 +56,41 @@ class AiCallGate(
     private val interval: Duration get() = Duration.ofMillis(props.minIntervalMs)
 
     /** 직전 호출 후 최소 간격이 지났는가(호출한 적 없으면 true) */
-    fun readyForNext(): Boolean = remaining().isZero
+    fun readyForNext(): Boolean = remaining(interval).isZero
 
     fun <T> call(
         model: String,
         invoke: () -> AiResult<T>,
     ): GateResult<T> {
-        remaining().takeUnless { it.isZero }?.let(sleeper::sleep)
+        val first = attempt(model, interval, invoke)
+        val result =
+            if (first is GateResult.Called && first.result.retryable) {
+                attempt(model, maxOf(interval, Duration.ofMillis(props.retryBackoffMs)), invoke)
+            } else {
+                first
+            }
+        if (result is GateResult.Called && result.result is AiResult.RateLimited) usage.blockModel(model)
+        return result
+    }
+
+    private fun <T> attempt(
+        model: String,
+        wait: Duration,
+        invoke: () -> AiResult<T>,
+    ): GateResult<T> {
+        remaining(wait).takeUnless { it.isZero }?.let(sleeper::sleep)
         val reservation = usage.reserveCall(model)
         if (reservation is Reservation.Rejected) return GateResult.Rejected(reservation.reason)
         lastCallAt.set(Instant.now(clock))
-        val result = invoke()
-        if (result is AiResult.RateLimited) usage.blockModel(model)
-        return GateResult.Called(result)
+        return GateResult.Called(invoke())
     }
 
     /** 테스트용: 직전 호출 기록을 지운다. */
     fun reset() = lastCallAt.set(null)
 
-    private fun remaining(): Duration {
+    private fun remaining(wait: Duration): Duration {
         val last = lastCallAt.get() ?: return Duration.ZERO
-        val left = Duration.between(Instant.now(clock), last.plus(interval))
+        val left = Duration.between(Instant.now(clock), last.plus(wait))
         return if (left.isNegative) Duration.ZERO else left
     }
 }

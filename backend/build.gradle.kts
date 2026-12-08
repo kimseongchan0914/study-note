@@ -40,6 +40,8 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("org.testcontainers:postgresql")
     testImplementation("io.mockk:mockk:1.14.12")
+    // Gemini REST 를 흉내 내는 HTTP 서버(GeminiAiClient 테스트, 실제 키·호출 없음). Jetty 를 감춘 standalone 판.
+    testImplementation("org.wiremock:wiremock-standalone:3.13.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
