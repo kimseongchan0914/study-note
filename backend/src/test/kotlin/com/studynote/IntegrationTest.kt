@@ -43,6 +43,9 @@ abstract class IntegrationTest {
             registry.add("APP_OWNER_USERNAME") { ApiClient.OWNER_USERNAME }
             registry.add("APP_OWNER_PASSWORD_HASH") { BCryptPasswordEncoder(4).encode(ApiClient.OWNER_PASSWORD) }
             registry.add("APP_COOKIE_SECURE") { "false" }
+            // AI 워커 틱은 테스트가 직접 부른다(@Scheduled 끔). 제공자는 fake.
+            registry.add("ai.worker.enabled") { "false" }
+            registry.add("AI_PROVIDER") { "fake" }
         }
     }
 }
