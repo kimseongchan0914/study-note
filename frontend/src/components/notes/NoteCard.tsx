@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { NoteListItem } from '../../api/types'
 import { formatRelativeDate } from '../../lib/time'
+import { preloadMarkdown } from '../markdown/loadMarkdown'
 import { Badge } from '../ui'
 
 /** 목록 카드(DESIGN 3.2): 제목 2줄, 미리보기 2줄, 태그, 수정일, 최근 점수 배지(있을 때만). */
@@ -9,6 +10,10 @@ export function NoteCard({ note, now }: { note: NoteListItem; now?: Date }) {
   return (
     <Link
       to={`/notes/${note.id}`}
+      // 상세로 갈 것 같으면 마크다운 렌더러 청크를 미리 받는다(여러 번 불러도 한 번만 받음).
+      onMouseEnter={preloadMarkdown}
+      onTouchStart={preloadMarkdown}
+      onFocus={preloadMarkdown}
       className="block rounded-card border border-border bg-bg p-4 transition-colors hover:border-text-subtle"
     >
       <article>

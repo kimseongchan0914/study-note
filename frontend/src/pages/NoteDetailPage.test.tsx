@@ -37,7 +37,8 @@ describe('상세 표시(DESIGN 3.4)', () => {
     expect(within(aside).getByRole('heading', { name: '퀴즈' })).toBeInTheDocument()
 
     const article = screen.getByRole('article')
-    expect(within(article).getByRole('heading', { level: 1, name: '영속성 컨텍스트' })).toBeInTheDocument()
+    // 마크다운 렌더러는 lazy 청크라 본문은 조금 뒤에 그려진다.
+    expect(await within(article).findByRole('heading', { level: 1, name: '영속성 컨텍스트' })).toBeInTheDocument()
     const pre = article.querySelector('pre')!
     expect(pre).toHaveClass('overflow-x-auto')
     expect(pre.querySelector('code')).toHaveClass('language-kotlin', 'hljs')
@@ -63,7 +64,7 @@ describe('상세 표시(DESIGN 3.4)', () => {
     })
     renderApp(`/notes/${created.id}`)
     const article = await screen.findByRole('article')
-    expect(within(article).getByText('a')).toBeInTheDocument()
+    expect(await within(article).findByText('a')).toBeInTheDocument()
     expect(article.querySelector('img,script')).toBeNull()
     expect(article.innerHTML).not.toMatch(/javascript:|onerror/i)
   })
