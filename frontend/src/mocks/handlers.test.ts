@@ -261,6 +261,24 @@ describe('시나리오 스위치', () => {
     expect((await res.json()).error.meta.reason).toBe('REGEN')
   })
 
+  it('quiz-blocked: 퀴즈만 막힘(PROVIDER), 요약 재생성은 되고 퀴즈 생성은 429', async () => {
+    setScenario('quiz-blocked')
+    const u: AiUsage = await (await call('GET', '/ai/usage')).json()
+    expect(u).toMatchObject({ blocked: false, summaryBlocked: false, quizBlocked: true, blockedReason: 'PROVIDER' })
+    const quiz = await call('POST', '/notes/2/quiz', { regenerate: false })
+    expect(quiz.status).toBe(429)
+    expect((await quiz.json()).error.meta.reason).toBe('PROVIDER')
+    expect((await call('POST', '/notes/4/summary/regenerate')).status).toBe(202)
+  })
+
+  it('summary-blocked: 요약만 막힘(PROVIDER), 퀴즈 생성은 된다', async () => {
+    setScenario('summary-blocked')
+    const u: AiUsage = await (await call('GET', '/ai/usage')).json()
+    expect(u).toMatchObject({ blocked: false, summaryBlocked: true, quizBlocked: false, blockedReason: 'PROVIDER' })
+    expect((await call('POST', '/notes/4/summary/regenerate')).status).toBe(429)
+    expect((await call('POST', '/notes/2/quiz', { regenerate: false })).status).toBe(202)
+  })
+
   it('stale: 현재 퀴즈가 모두 오래됨', async () => {
     setScenario('stale')
     const d: NoteDetail = await (await call('GET', '/notes/4')).json()

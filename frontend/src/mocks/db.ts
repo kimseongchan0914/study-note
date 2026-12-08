@@ -399,19 +399,23 @@ export function listTags(): { name: string; noteCount: number }[] {
 }
 
 export function usage(): AiUsage {
-  const limited = getScenario() === 'limited'
+  const scenario = getScenario()
+  const limited = scenario === 'limited'
   const used = limited ? DAILY_LIMIT : state.usage.used
-  const blocked = limited || used >= DAILY_LIMIT
+  const daily = limited || used >= DAILY_LIMIT
+  // 구글 429는 그 모델을 쓰는 기능만 막는다(API.md §7).
+  const summaryBlocked = daily || scenario === 'summary-blocked'
+  const quizBlocked = daily || scenario === 'quiz-blocked'
   return {
     used,
     limit: DAILY_LIMIT,
     regenUsed: state.usage.regenUsed,
     regenLimit: REGEN_LIMIT,
     resetAt: nextResetAt(),
-    blocked,
-    summaryBlocked: blocked,
-    quizBlocked: blocked,
-    blockedReason: blocked ? 'DAILY' : null,
+    blocked: summaryBlocked && quizBlocked,
+    summaryBlocked,
+    quizBlocked,
+    blockedReason: daily ? 'DAILY' : summaryBlocked || quizBlocked ? 'PROVIDER' : null,
   }
 }
 
@@ -455,16 +459,17 @@ export function deleteNote(id: number): boolean {
 
 export type AiReject = { reason: 'DAILY' | 'REGEN' | 'PROVIDER'; resetAt: string }
 
-function checkAvailable(countsAsRegen: boolean): AiReject | null {
+function checkAvailable(feature: 'summary' | 'quiz', countsAsRegen: boolean): AiReject | null {
   const u = usage()
-  if (u.blocked) return { reason: u.blockedReason ?? 'DAILY', resetAt: u.resetAt }
+  const featureBlocked = feature === 'summary' ? u.summaryBlocked : u.quizBlocked
+  if (featureBlocked) return { reason: u.blockedReason ?? 'DAILY', resetAt: u.resetAt }
   if (countsAsRegen && state.usage.regenUsed >= REGEN_LIMIT) return { reason: 'REGEN', resetAt: u.resetAt }
   return null
 }
 
 export function regenerateSummary(note: StoredNote): AiReject | null {
   if (note.summary.status === 'PENDING') return null
-  const reject = checkAvailable(true)
+  const reject = checkAvailable('summary', true)
   if (reject) return reject
   state.usage.regenUsed++
   startSummary(note)
@@ -475,7 +480,7 @@ export function regenerateSummary(note: StoredNote): AiReject | null {
 export function requestQuiz(note: StoredNote, regenerate: boolean): { started: boolean; reject: AiReject | null } {
   if (note.quizGen.status === 'GENERATING') return { started: false, reject: null }
   if (!regenerate && note.currentQuizId) return { started: false, reject: null }
-  const reject = checkAvailable(regenerate)
+  const reject = checkAvailable('quiz', regenerate)
   if (reject) return { started: false, reject }
   if (regenerate) state.usage.regenUsed++
   note.quizGen = { status: 'GENERATING', failReason: null, startedAt: now() }

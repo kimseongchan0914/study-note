@@ -64,6 +64,14 @@ describe('목록 기본(DESIGN 3.2)', () => {
     expect(within(links[3]).getByText(/^\d+월 \d+일$/)).toBeInTheDocument() // 7일 넘으면 날짜
   })
 
+  it('휴대폰 새 노트 버튼(FAB)에 마지막 카드가 가리지 않게 본문 아래 여백 96px + 안전 영역(PC는 기본)', async () => {
+    renderApp('/')
+    await cards()
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('pb-[calc(96px+env(safe-area-inset-bottom))]', 'pc:pb-12')
+    expect(main).not.toHaveClass('pb-12')
+  })
+
   it('AI 사용량 한 줄', async () => {
     renderApp('/')
     expect(await screen.findByText('오늘 AI 12/50회')).toHaveClass('text-text-muted')

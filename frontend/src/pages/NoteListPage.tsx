@@ -65,8 +65,7 @@ export function NoteListPage() {
           </>
         }
       />
-      {/* 휴대폰은 떠 있는 새 노트 버튼(아래 80px)에 마지막 카드가 가리지 않게 아래 여백을 더 둔다. */}
-      <Page className="pb-28 pc:pb-12">
+      <Page withFab>
         <AiUsageNotice className="mb-3" />
         <TagFilter selected={tag} onSelect={selectTag} />
         {/* 태그가 바뀌면 페이지 수를 처음으로 되돌린다. */}

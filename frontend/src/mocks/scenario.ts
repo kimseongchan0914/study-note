@@ -5,10 +5,11 @@
  * - failed:  AI 생성이 도중에 실패(요약 AI_TEMPORARY, 퀴즈 AI_INVALID_OUTPUT)
  * - stale:   현재 퀴즈가 모두 오래됨(stale=true)
  * - slow:    모든 응답 3.5초 지연(Render 무료 서버 깨우는 중 흉내)
+ * - summary-blocked / quiz-blocked: 그 기능만 막힘(구글 429, blockedReason PROVIDER). blocked는 false, 그 기능 생성 요청만 429
  */
-export type Scenario = 'default' | 'limited' | 'failed' | 'stale' | 'slow'
+export type Scenario = 'default' | 'limited' | 'failed' | 'stale' | 'slow' | 'summary-blocked' | 'quiz-blocked'
 
-export const SCENARIOS: readonly Scenario[] = ['default', 'limited', 'failed', 'stale', 'slow']
+export const SCENARIOS: readonly Scenario[] = ['default', 'limited', 'failed', 'stale', 'slow', 'summary-blocked', 'quiz-blocked']
 export const SCENARIO_STORAGE_KEY = 'study-note:mock-scenario'
 
 let current: Scenario = 'default'

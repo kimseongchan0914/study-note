@@ -14,5 +14,5 @@ export async function startMockWorker(): Promise<void> {
     },
     quiet: true,
   })
-  console.info(`[MSW] 목 API 켜짐 · 시나리오: ${scenario} (바꾸기: ?mock=limited|failed|stale|slow|default)`)
+  console.info(`[MSW] 목 API 켜짐 · 시나리오: ${scenario} (바꾸기: ?mock=limited|failed|stale|slow|summary-blocked|quiz-blocked|default)`)
 }

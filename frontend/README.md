@@ -16,11 +16,12 @@ npm run lint
 - 운영 빌드에는 들어가지 않는다. `main.tsx`의 `import.meta.env.DEV` 분기가 빌드 때 제거되고, 서비스 워커 파일은 `public/`이 아니라 개발 서버가 `node_modules/msw`에서 바로 내준다.
 - 메모리 DB(`src/mocks/db.ts`)에 노트 4개가 시드돼 있다. 새로고침하면 처음으로 돌아간다. 목 로그인: `owner` / `password`.
 - 로그인 시나리오: 처음엔 로그인된 상태(메뉴 → 로그아웃하면 미로그인이 localStorage에 남음). 틀린 비밀번호는 401 `INVALID_CREDENTIALS`(남은 횟수), 연속 5번 틀리면 15분 동안 429 `TOO_MANY_ATTEMPTS`(새로고침하면 풀림).
-- 시나리오 스위치: 주소 뒤에 `?mock=limited|failed|stale|slow`. localStorage에 남아 화면을 옮겨도 유지되고, `?mock=default`로 끈다.
+- 시나리오 스위치: 주소 뒤에 `?mock=limited|failed|stale|slow|summary-blocked|quiz-blocked`. localStorage에 남아 화면을 옮겨도 유지되고, `?mock=default`로 끈다.
   - `limited` AI 하루 상한(사용량 blocked, 생성 요청 429, 진행 중 생성은 LIMITED)
   - `failed` 생성 도중 실패(요약 AI_TEMPORARY, 퀴즈 AI_INVALID_OUTPUT)
   - `stale` 현재 퀴즈가 모두 오래됨
   - `slow` 모든 응답 3.5초 지연(서버 깨우는 중)
+  - `summary-blocked` / `quiz-blocked` 그 기능만 막힘(구글 한도, `blockedReason: PROVIDER`). 목록은 배너 없이 경고 색 사용량 줄
 - 요약·퀴즈 생성은 4초 뒤 끝난다(폴링 확인용).
 
 ## 구조
