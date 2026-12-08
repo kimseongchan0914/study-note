@@ -16,15 +16,20 @@ beforeEach(() => {
 
 describe('라우트(DESIGN 2장) — 로그인 상태', () => {
   it.each([
-    ['/', '노트 목록'],
     ['/notes/new', '노트 작성'],
-    ['/notes/3', '노트 상세 (id 3)'],
     ['/notes/3/edit', '노트 수정'],
     ['/notes/3/quiz', '퀴즈 풀이'],
     ['/notes/3/quiz/result/77', '퀴즈 결과 (시도 77)'],
   ])('%s → %s', async (path, heading) => {
     renderApp(path)
     expect(await screen.findByRole('heading', { name: heading, level: 2 })).toBeInTheDocument()
+  })
+
+  it('/ → 목록, /notes/3 → 상세', async () => {
+    const { router } = renderApp('/')
+    expect(await screen.findByRole('region', { name: '노트 목록' })).toBeInTheDocument()
+    await router.navigate('/notes/3')
+    expect(await screen.findByRole('heading', { name: 'N+1 문제와 fetch join', level: 1 })).toBeInTheDocument()
   })
 
   it('/login은 가드 밖이다(미로그인이어도 로그인 화면)', async () => {
@@ -55,7 +60,7 @@ describe('RequireAuth 가드', () => {
     }
     server.events.on('request:start', onRequest)
     renderApp('/')
-    await screen.findByRole('heading', { name: '노트 목록' })
+    await screen.findByRole('region', { name: '노트 목록' })
     server.events.removeListener('request:start', onRequest)
     expect(seen[0]).toBe('GET /api/auth/me')
     expect(document.cookie).toMatch(/XSRF-TOKEN=/)
@@ -78,8 +83,8 @@ describe('RequireAuth 가드', () => {
 
   it('확인 중에는 화면을 그리지 않는다(보호 화면 내용이 새지 않음)', async () => {
     renderApp('/notes/3')
-    expect(screen.queryByRole('heading', { name: '노트 상세 (id 3)' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: '노트 상세 (id 3)' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'N+1 문제와 fetch join', level: 1 })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'N+1 문제와 fetch join', level: 1 })).toBeInTheDocument()
   })
 
   it('/me가 5xx면 로그인으로 보내지 않고 다시 시도를 보인다', async () => {
@@ -91,12 +96,12 @@ describe('RequireAuth 가드', () => {
     expect(currentPath(router)).toBe('/notes/3')
     server.resetHandlers()
     screen.getByRole('button', { name: '다시 시도' }).click()
-    expect(await screen.findByRole('heading', { name: '노트 상세 (id 3)' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'N+1 문제와 fetch join', level: 1 })).toBeInTheDocument()
   })
 
   it('사용 중 세션이 만료(API 401)되면 /login?next=…으로 가고 "다시 로그인해 주세요"를 보인다', async () => {
     const { router } = renderApp('/notes/3')
-    await screen.findByRole('heading', { name: '노트 상세 (id 3)' })
+    await screen.findByRole('heading', { name: 'N+1 문제와 fetch join', level: 1 })
     resetMockState({ loggedIn: false })
     window.history.replaceState(null, '', '/notes/3') // client.ts는 브라우저 주소로 next를 만든다
     // 화면이 부르는 아무 API나 401을 받은 상황(client.ts → 처리기 → navigate)

@@ -15,13 +15,18 @@ export function isSafeNext(next: unknown): next is string {
   return true
 }
 
-/** 안전하지 않으면 "/"를 돌려준다. */
+/** "/login", "/login?…", "/login#…", "/login/…" — 로그인 뒤 다시 로그인 화면으로 가는 경로. */
+function isLoginPath(path: string): boolean {
+  return /^\/login(?:[/?#]|$)/i.test(path)
+}
+
+/** 안전하지 않거나 로그인 화면이면 "/"를 돌려준다(로그인 → 로그인 되돌이 방지). */
 export function safeNext(next: unknown): string {
-  return isSafeNext(next) ? next : '/'
+  return isSafeNext(next) && !isLoginPath(next) ? next : '/'
 }
 
 /** 401일 때 보낼 로그인 경로. 현재 경로가 안전하고 "/"가 아닐 때만 next를 붙인다. */
 export function loginPathFor(currentPath: string): string {
-  if (!isSafeNext(currentPath) || currentPath === '/') return '/login'
+  if (!isSafeNext(currentPath) || currentPath === '/' || isLoginPath(currentPath)) return '/login'
   return `/login?next=${encodeURIComponent(currentPath)}`
 }

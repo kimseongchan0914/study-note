@@ -215,7 +215,8 @@ export const handlers = [
       const input = validateNote(await readJson<NoteInput>(request))
       if (input instanceof Response) return input
       const note = db.createNote(input)
-      return HttpResponse.json(db.toDetail(note, true), { status: 201 })
+      // 백엔드와 같게 새 노트는 false(요약을 "다시" 만드는 것이 아님). PUT에서 본문이 바뀌었을 때만 true.
+      return HttpResponse.json(db.toDetail(note, false), { status: 201 })
     }),
   ),
 

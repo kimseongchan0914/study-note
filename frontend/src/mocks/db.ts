@@ -136,7 +136,15 @@ function setTags(input: string[]): string[] {
     state.tagNames.set(key, display)
     out.push(display)
   }
-  return out
+  return out.sort(byTagName)
+}
+
+/** 백엔드와 같은 태그 순서: 소문자 기준 이름순, 같으면 원래 이름(API.md §3·§4 "이름순"). */
+function byTagName(a: string, b: string): number {
+  const la = a.toLowerCase()
+  const lb = b.toLowerCase()
+  if (la !== lb) return la < lb ? -1 : 1
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 function seedNote(title: string, body: string, tags: string[], daysAgo: number, opts: { summary?: 'DONE'; quiz?: boolean; score?: [number, number] } = {}) {
@@ -387,23 +395,27 @@ export function listTags(): { name: string; noteCount: number }[] {
   for (const n of state.notes.values()) for (const t of n.tags) counts.set(t, (counts.get(t) ?? 0) + 1)
   return [...counts.entries()]
     .map(([name, noteCount]) => ({ name, noteCount }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => byTagName(a.name, b.name))
 }
 
 export function usage(): AiUsage {
-  const limited = getScenario() === 'limited'
+  const scenario = getScenario()
+  const limited = scenario === 'limited'
   const used = limited ? DAILY_LIMIT : state.usage.used
-  const blocked = limited || used >= DAILY_LIMIT
+  const daily = limited || used >= DAILY_LIMIT
+  // 구글 429는 그 모델을 쓰는 기능만 막는다(API.md §7).
+  const summaryBlocked = daily || scenario === 'summary-blocked'
+  const quizBlocked = daily || scenario === 'quiz-blocked'
   return {
     used,
     limit: DAILY_LIMIT,
     regenUsed: state.usage.regenUsed,
     regenLimit: REGEN_LIMIT,
     resetAt: nextResetAt(),
-    blocked,
-    summaryBlocked: blocked,
-    quizBlocked: blocked,
-    blockedReason: blocked ? 'DAILY' : null,
+    blocked: summaryBlocked && quizBlocked,
+    summaryBlocked,
+    quizBlocked,
+    blockedReason: daily ? 'DAILY' : summaryBlocked || quizBlocked ? 'PROVIDER' : null,
   }
 }
 
@@ -447,16 +459,17 @@ export function deleteNote(id: number): boolean {
 
 export type AiReject = { reason: 'DAILY' | 'REGEN' | 'PROVIDER'; resetAt: string }
 
-function checkAvailable(countsAsRegen: boolean): AiReject | null {
+function checkAvailable(feature: 'summary' | 'quiz', countsAsRegen: boolean): AiReject | null {
   const u = usage()
-  if (u.blocked) return { reason: u.blockedReason ?? 'DAILY', resetAt: u.resetAt }
+  const featureBlocked = feature === 'summary' ? u.summaryBlocked : u.quizBlocked
+  if (featureBlocked) return { reason: u.blockedReason ?? 'DAILY', resetAt: u.resetAt }
   if (countsAsRegen && state.usage.regenUsed >= REGEN_LIMIT) return { reason: 'REGEN', resetAt: u.resetAt }
   return null
 }
 
 export function regenerateSummary(note: StoredNote): AiReject | null {
   if (note.summary.status === 'PENDING') return null
-  const reject = checkAvailable(true)
+  const reject = checkAvailable('summary', true)
   if (reject) return reject
   state.usage.regenUsed++
   startSummary(note)
@@ -467,7 +480,7 @@ export function regenerateSummary(note: StoredNote): AiReject | null {
 export function requestQuiz(note: StoredNote, regenerate: boolean): { started: boolean; reject: AiReject | null } {
   if (note.quizGen.status === 'GENERATING') return { started: false, reject: null }
   if (!regenerate && note.currentQuizId) return { started: false, reject: null }
-  const reject = checkAvailable(regenerate)
+  const reject = checkAvailable('quiz', regenerate)
   if (reject) return { started: false, reject }
   if (regenerate) state.usage.regenUsed++
   note.quizGen = { status: 'GENERATING', failReason: null, startedAt: now() }

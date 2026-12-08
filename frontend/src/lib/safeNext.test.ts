@@ -36,7 +36,20 @@ describe('safeNext', () => {
   })
 })
 
+describe('safeNext: 로그인 화면으로 가는 next는 "/"', () => {
+  it.each(['/login', '/login?next=%2Fnotes%2F1', '/login/', '/login/extra', '/login#x', '/LOGIN'])('%s → "/"', (p) => {
+    expect(safeNext(p)).toBe('/')
+  })
+  it.each(['/loginx', '/logins', '/notes/login', '/?q=/login'])('경계: %s 는 그대로', (p) => {
+    expect(safeNext(p)).toBe(p)
+  })
+})
+
 describe('loginPathFor', () => {
+  it('현재 경로가 로그인 화면이면 next를 붙이지 않는다', () => {
+    expect(loginPathFor('/login?next=%2Fnotes')).toBe('/login')
+  })
+
   it('현재 경로를 인코딩해 next로 붙인다', () => {
     expect(loginPathFor('/notes/3/quiz')).toBe('/login?next=%2Fnotes%2F3%2Fquiz')
   })

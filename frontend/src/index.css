@@ -10,6 +10,8 @@
     @apply bg-bg font-sans text-body text-text antialiased;
     /* DESIGN 1장·8장: 페이지 가로 스크롤 없음(긴 단어·URL은 줄바꿈). 코드 블록·표만 블록 안에서 가로 스크롤한다. */
     overflow-wrap: anywhere;
+    /* 한국어는 어절 단위로 줄바꿈(글자 중간에서 끊지 않음). 한 줄보다 긴 어절·URL은 위 overflow-wrap이 끊는다. */
+    word-break: keep-all;
   }
   #root {
     min-height: 100dvh;
@@ -23,5 +25,135 @@
   select {
     /* DESIGN 5장: 입력 글자 16px 이상(iOS 확대 방지) */
     font-size: 16px;
+  }
+}
+
+/* DESIGN 8장 마크다운 표시. Markdown 컴포넌트(.md) 안에서만 적용한다. */
+@layer components {
+  .md {
+    @apply text-body text-text;
+  }
+  .md > * + * {
+    @apply mt-4;
+  }
+  .md h1 {
+    @apply text-[20px] font-bold leading-[28px];
+  }
+  .md h2 {
+    @apply text-[18px] font-semibold leading-[26px];
+  }
+  .md h3,
+  .md h4,
+  .md h5,
+  .md h6 {
+    @apply text-[16px] font-semibold leading-[24px];
+  }
+  .md :is(h1, h2, h3, h4, h5, h6) {
+    @apply mt-6;
+  }
+  .md > :first-child {
+    @apply mt-0;
+  }
+  .md a {
+    @apply text-primary underline underline-offset-2;
+  }
+  .md ul {
+    @apply list-disc pl-6;
+  }
+  .md ol {
+    @apply list-decimal pl-6;
+  }
+  .md li + li {
+    @apply mt-1;
+  }
+  .md li > :is(ul, ol) {
+    @apply mt-1;
+  }
+  .md ul.contains-task-list {
+    @apply list-none pl-1;
+  }
+  .md blockquote {
+    @apply border-l-4 border-border pl-4 text-text-muted;
+  }
+  .md hr {
+    @apply border-border;
+  }
+  .md img {
+    @apply h-auto max-w-full;
+  }
+  .md strong {
+    @apply font-semibold;
+  }
+  /* 인라인 코드 */
+  .md :not(pre) > code {
+    @apply rounded bg-surface px-1 font-mono text-code-inline;
+    overflow-wrap: anywhere;
+  }
+  /* 코드 블록: 블록 안에서만 가로 스크롤, 줄바꿈 안 함 */
+  .md-code {
+    @apply relative;
+  }
+  .md-code pre {
+    @apply rounded-control bg-surface px-4 py-3 font-mono text-code;
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .md-code-lang {
+    @apply pointer-events-none absolute right-2 top-1 text-caption text-text-muted;
+  }
+  .md-code-lang + pre {
+    @apply pt-5;
+  }
+  /* 표: 감싸는 div에서만 가로 스크롤 */
+  .md-table table {
+    @apply min-w-full border-collapse text-small;
+  }
+  .md-table :is(th, td) {
+    @apply border border-border px-3 py-2 text-left align-top;
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+  .md-table th {
+    @apply bg-surface font-semibold;
+  }
+  /* 구문 강조 색(surface 배경에서 4.5:1 이상) */
+  .md .hljs-comment,
+  .md .hljs-quote,
+  .md .hljs-meta {
+    @apply text-text-muted;
+    font-style: italic;
+  }
+  .md .hljs-keyword,
+  .md .hljs-selector-tag,
+  .md .hljs-literal,
+  .md .hljs-built_in,
+  .md .hljs-type {
+    color: #7e1f86;
+  }
+  .md .hljs-string,
+  .md .hljs-regexp,
+  .md .hljs-addition {
+    color: #0f6b2e;
+  }
+  .md .hljs-number,
+  .md .hljs-symbol,
+  .md .hljs-bullet {
+    color: #9a3412;
+  }
+  .md .hljs-title,
+  .md .hljs-section,
+  .md .hljs-name {
+    color: #1d4ed8;
+  }
+  .md .hljs-attr,
+  .md .hljs-attribute,
+  .md .hljs-variable,
+  .md .hljs-template-variable,
+  .md .hljs-params {
+    color: #92400e;
+  }
+  .md .hljs-deletion {
+    @apply text-danger;
   }
 }

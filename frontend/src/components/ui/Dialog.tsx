@@ -102,9 +102,10 @@ export function Dialog({
             {cancelLabel}
           </Button>
           <Button
-            variant="primary"
+            // 위험 확인은 danger 버튼(DESIGN 7장 Modal). primary에 bg-danger를 덧붙이면 CSS 순서상 bg-primary가 이겨 파랗게 보였다.
+            variant={tone === 'danger' ? 'danger' : 'primary'}
             size="lg"
-            className={tone === 'danger' ? 'flex-1 bg-danger hover:bg-danger active:bg-danger' : 'flex-1'}
+            className="flex-1"
             loading={confirmLoading}
             onClick={onConfirm}
           >
