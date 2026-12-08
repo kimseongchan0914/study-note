@@ -61,6 +61,22 @@ class AiJobRepository(
             ).firstOrNull()
 
     /**
+     * 같은 노트·종류의 QUEUED 작업을 찾아 호출한 트랜잭션이 끝날 때까지 잠근다(FOR UPDATE).
+     * 워커의 [claimNext]는 SKIP LOCKED 라 이 작업을 건너뛴다 — 재사용을 결정한 저장 트랜잭션이 커밋되기 전에
+     * 워커가 그 작업을 집어 옛 본문으로 실행하는 일이 없다. 그사이 워커가 이미 집어 갔으면 null.
+     */
+    fun lockQueuedId(
+        type: AiJobType,
+        noteId: Long,
+    ): Long? =
+        jdbc
+            .queryForList(
+                "select id from ai_job where note_id = :noteId and type = :type and status = 'QUEUED' for update",
+                mapOf("type" to type.name, "noteId" to noteId),
+                Long::class.java,
+            ).firstOrNull()
+
+    /**
      * 실행할 QUEUED 1건(run_after ≤ now, 오래된 순)을 `FOR UPDATE SKIP LOCKED`로 잡아 RUNNING 으로 바꾼다(한 문장).
      * 다른 트랜잭션이 잡고 있는 행은 건너뛰므로 워커 둘이 같은 작업을 집지 않는다. [types]에 처리기가 있는 종류만 준다.
      */
@@ -155,7 +171,10 @@ class AiJobQueue(
     private val jobs: AiJobRepository,
     private val clock: Clock,
 ) {
-    /** 대기 작업 id(새로 넣었거나 기존 것) */
+    /**
+     * 대기 작업 id(새로 넣었거나 기존 것). 기존 작업을 재사용하면 이 트랜잭션이 끝날 때까지 그 작업을 잠가
+     * 워커가 커밋 전 상태(옛 본문)로 집지 않게 한다. 새로 넣은 행도 커밋 전에는 워커에게 보이지 않는다.
+     */
     @Transactional
     fun enqueue(
         type: AiJobType,
@@ -164,9 +183,16 @@ class AiJobQueue(
     ): Long {
         val now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
         return jobs.insertQueued(type, noteId, targetId, now)
-            ?: jobs.findQueuedId(type, noteId)
+            ?: jobs.lockQueuedId(type, noteId)
             // 넣으려던 순간 워커가 기존 QUEUED 를 집어 갔으면 한 번 더 넣는다.
             ?: jobs.insertQueued(type, noteId, targetId, now)
             ?: error("ai_job enqueue failed: note=$noteId type=$type")
     }
+
+    /** 같은 노트·종류의 대기(QUEUED) 작업이 있는가 */
+    @Transactional(readOnly = true)
+    fun hasQueued(
+        type: AiJobType,
+        noteId: Long,
+    ): Boolean = jobs.findQueuedId(type, noteId) != null
 }

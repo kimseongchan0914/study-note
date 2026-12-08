@@ -82,6 +82,9 @@ ai:
   summary-model: ${GEMINI_SUMMARY_MODEL:gemini-3.5-flash-lite}
   quiz-model: ${GEMINI_QUIZ_MODEL:gemini-3.6-flash}
   quiz-fallback-model: ${GEMINI_QUIZ_FALLBACK_MODEL:}
+  # Gemini 키(비밀, 운영 환경변수로만). AI_PROVIDER=gemini 인데 비어 있으면 앱이 뜨지 않는다.
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
   worker:
     enabled: true
     poll-ms: 1000

@@ -106,11 +106,22 @@ class NoteService(
         return detail(note, summaryRegenerated = bodyChanged)
     }
 
-    /** 요약·퀴즈·시도·작업·note_tag 는 DB 의 ON DELETE CASCADE 로 함께 지워진다(태그 자체는 남음). */
     /** AI 워커가 작업 실행 전에 노트가 아직 있는지 본다(ARCH §4 ③). */
     @Transactional(readOnly = true)
     fun exists(id: Long): Boolean = notes.existsById(id)
 
+    /** AI 처리기: 실행 시점의 본문과 해시. 노트가 없으면 null. */
+    @Transactional(readOnly = true)
+    fun content(id: Long): NoteContent? = notes.findContent(id)
+
+    /**
+     * AI 결과 쓰기 직전(호출하는 쪽 트랜잭션 안에서): 지금 본문 해시를 읽고 그 트랜잭션이 끝날 때까지 본문이 바뀌지 않게 잡는다.
+     * 노트가 없으면 null.
+     */
+    @Transactional
+    fun lockBodyHash(id: Long): String? = notes.lockBodyHash(id)
+
+    /** 요약·퀴즈·시도·작업·note_tag 는 DB 의 ON DELETE CASCADE 로 함께 지워진다(태그 자체는 남음). */
     @Transactional
     fun delete(id: Long) {
         if (notes.deleteNoteById(id) == 0) throw ApiException.notFound("노트를 찾을 수 없습니다.")
