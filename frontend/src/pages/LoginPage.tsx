@@ -76,12 +76,14 @@ export function LoginPage() {
   }
 
   const locked = lockedUntil !== null
+  // /auth/me가 끝나야 CSRF 쿠키가 생긴다. 그 전에 제출하면 403 CSRF_INVALID가 나므로 확인 중에는 버튼을 로딩 상태로 둔다.
+  const checking = me.isFetching
   const described = error ? describeError(error) : null
   const fieldErrors = described?.fields ?? null
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (login.isPending || locked) return
+    if (login.isPending || locked || checking) return
     setError(null)
     login.mutate({ username: username.trim(), password })
   }
@@ -143,7 +145,7 @@ export function LoginPage() {
             size="lg"
             block
             className="mt-6"
-            loading={login.isPending}
+            loading={login.isPending || checking}
             disabled={locked}
           >
             로그인

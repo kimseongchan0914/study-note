@@ -20,6 +20,8 @@ async function openLogin(path = '/login', state?: unknown) {
   const user = userEvent.setup()
   const app = renderApp(path, { state })
   const button = await screen.findByRole('button', { name: '로그인' })
+  // /auth/me 확인이 끝날 때까지는 로딩 상태다.
+  await waitFor(() => expect(button).toBeEnabled())
   return { user, ...app, button }
 }
 
@@ -56,7 +58,7 @@ describe('로그인 화면 기본(DESIGN 3.1)', () => {
   it('이미 로그인돼 있으면 next로 보낸다', async () => {
     resetMockState({ loggedIn: true })
     const { router } = renderApp('/login?next=%2Fnotes%2F2')
-    await screen.findByRole('heading', { name: '노트 상세 (id 2)' })
+    await screen.findByRole('heading', { name: '트랜잭션 전파 속성 REQUIRED vs REQUIRES_NEW', level: 1 })
     expect(currentPath(router)).toBe('/notes/2')
   })
 })
@@ -74,7 +76,7 @@ describe('로그인 성공과 next 복귀', () => {
   it('next가 없으면 "/"(목록)', async () => {
     const { user, router } = await openLogin('/login')
     await submit(user, MOCK_USERNAME, MOCK_PASSWORD)
-    await screen.findByRole('heading', { name: '노트 목록' })
+    await screen.findByRole('region', { name: '노트 목록' })
     expect(currentPath(router)).toBe('/')
   })
 
@@ -89,7 +91,7 @@ describe('로그인 성공과 next 복귀', () => {
   ])('next=%s 는 거부하고 "/"로 간다', async (_raw, encoded) => {
     const { user, router } = await openLogin(`/login?next=${encoded}`)
     await submit(user, MOCK_USERNAME, MOCK_PASSWORD)
-    await screen.findByRole('heading', { name: '노트 목록' })
+    await screen.findByRole('region', { name: '노트 목록' })
     expect(currentPath(router)).toBe('/')
   })
 
@@ -129,8 +131,48 @@ describe('로그인 중 버튼 상태', () => {
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
     expect(button).toBeDisabled()
     await user.click(button)
-    await screen.findByRole('heading', { name: '노트 목록' })
+    await screen.findByRole('region', { name: '노트 목록' })
     expect(calls).toBe(1)
+  })
+})
+
+describe('CSRF 쿠키 받기 전 제출 막기', () => {
+  it('/auth/me 응답 전에는 로그인 버튼이 로딩(비활성)이고, Enter로도 보내지 않는다. 응답 뒤에는 켜진다', async () => {
+    let releaseMe: () => void = () => {}
+    const meGate = new Promise<void>((r) => (releaseMe = r))
+    let loginCalls = 0
+    server.use(
+      http.get('/api/auth/me', async () => {
+        await meGate
+        return errorResponse(401, 'UNAUTHENTICATED', 'x')
+      }),
+      http.post('/api/auth/login', () => {
+        loginCalls++
+        return HttpResponse.json({ username: MOCK_USERNAME })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/login')
+    const button = await screen.findByRole('button', { name: '로그인' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    await user.type(screen.getByLabelText('아이디'), 'owner')
+    await user.type(screen.getByLabelText('비밀번호'), 'pw{Enter}')
+    expect(loginCalls).toBe(0)
+
+    releaseMe()
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(button).not.toHaveAttribute('aria-busy')
+  })
+
+  it('/auth/me가 실패해도(5xx) 끝나면 버튼은 다시 켜진다', async () => {
+    server.use(http.get('/api/auth/me', () => errorResponse(500, 'INTERNAL', 'x')))
+    const { createQueryClient } = await import('../api/queries')
+    const queryClient = createQueryClient()
+    queryClient.setDefaultOptions({ queries: { retry: false } })
+    renderApp('/login', { queryClient })
+    const button = await screen.findByRole('button', { name: '로그인' })
+    await waitFor(() => expect(button).toBeEnabled())
   })
 })
 

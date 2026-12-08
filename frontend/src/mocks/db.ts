@@ -136,7 +136,15 @@ function setTags(input: string[]): string[] {
     state.tagNames.set(key, display)
     out.push(display)
   }
-  return out
+  return out.sort(byTagName)
+}
+
+/** 백엔드와 같은 태그 순서: 소문자 기준 이름순, 같으면 원래 이름(API.md §3·§4 "이름순"). */
+function byTagName(a: string, b: string): number {
+  const la = a.toLowerCase()
+  const lb = b.toLowerCase()
+  if (la !== lb) return la < lb ? -1 : 1
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 function seedNote(title: string, body: string, tags: string[], daysAgo: number, opts: { summary?: 'DONE'; quiz?: boolean; score?: [number, number] } = {}) {
@@ -387,7 +395,7 @@ export function listTags(): { name: string; noteCount: number }[] {
   for (const n of state.notes.values()) for (const t of n.tags) counts.set(t, (counts.get(t) ?? 0) + 1)
   return [...counts.entries()]
     .map(([name, noteCount]) => ({ name, noteCount }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => byTagName(a.name, b.name))
 }
 
 export function usage(): AiUsage {
