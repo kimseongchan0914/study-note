@@ -9,7 +9,12 @@ package com.studynote.ai
 interface AiClient {
     fun summarize(body: String): AiResult<SummaryOutput>
 
-    /** [keep]: 이미 통과한 문항(근거 재요청 때 프롬프트에 넣음). 결과는 [count]개 문항 전체. */
+    /**
+     * 퀴즈 [count]개 문항을 만든다(검증은 호출하는 쪽이 [com.studynote.quiz.QuizValidator]로).
+     * [keep]: 근거 재요청 때 이미 통과한 문항(처음 생성이면 빈 목록). 구현은 keep 을 프롬프트에 넣어 겹치지 않는
+     * 새 문항 `count - keep.size`개만 요청하고(프롬프트·스키마는 [com.studynote.quiz.QuizPrompt]), 결과는 **keep(순서 그대로) + 새 문항** = [count]개.
+     * 응답을 해석할 수 없으면 [AiResult.InvalidOutput]. 문항 수·보기·근거가 틀린 응답도 Success 로 주고 검증기가 거른다.
+     */
     fun generateQuiz(
         body: String,
         count: Int,
