@@ -56,6 +56,7 @@ class QuizService(
      * - `regenerate=false`이고 현재 퀴즈가 있으면 그대로(AI 호출 없음, stale 이어도).
      * - 그 밖에는 ① checkAvailable(퀴즈 모델·예비 모델) ② 재생성이면 reserveRegen → GENERATING 행 + QUIZ 작업.
      *   ①·②에서 막히면 429 이고 행·작업·상태는 그대로다(같은 트랜잭션).
+     * - 같은 노트의 QUIZ 대기 작업이 이미 있으면 ①·② 없이 그 작업을 새 GENERATING 행에 재사용한다(202, 재생성 횟수 안 셈).
      * 반환: (새 생성을 시작했는가, QuizView)
      */
     @Transactional
@@ -69,7 +70,10 @@ class QuizService(
         val hasCurrent = quizzes.latestReady(noteId) != null
         if (generating || (!regenerate && hasCurrent)) return false to view(noteId, note)
 
-        usage.admit(props.quizModels, regenerate)
+        // 같은 노트의 QUIZ 대기 작업이 남아 있으면(예: 재시작 복구로 되돌아온 작업) 그 작업을 새 퀴즈 행에 재사용한다.
+        // 그 작업은 넣을 때 이미 사전 확인·재생성 예약을 거쳤으므로 다시 세지 않는다(429 도 내지 않음).
+        // 잠가 두므로 이 트랜잭션이 끝날 때까지 워커가 집어 가지 않는다.
+        if (jobs.lockQueued(AiJobType.QUIZ, noteId) == null) usage.admit(props.quizModels, regenerate)
         val quizId = quizzes.insertGenerating(noteId, now())
         jobs.enqueueNew(AiJobType.QUIZ, noteId, quizId)
         return true to view(noteId, note)

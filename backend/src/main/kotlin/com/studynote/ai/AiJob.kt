@@ -76,6 +76,17 @@ class AiJobRepository(
                 Long::class.java,
             ).firstOrNull()
 
+    /** QUEUED 작업의 대상을 바꾼다(재사용). 호출 전에 [lockQueuedId]로 잠가 둔다. */
+    fun retarget(
+        id: Long,
+        targetId: Long,
+        now: Instant,
+    ): Int =
+        jdbc.update(
+            "update ai_job set target_id = :targetId, updated_at = :now where id = :id and status = 'QUEUED'",
+            mapOf("id" to id, "targetId" to targetId, "now" to ts(now)),
+        )
+
     /**
      * 실행할 QUEUED 1건(run_after ≤ now, 오래된 순)을 `FOR UPDATE SKIP LOCKED`로 잡아 RUNNING 으로 바꾼다(한 문장).
      * 다른 트랜잭션이 잡고 있는 행은 건너뛰므로 워커 둘이 같은 작업을 집지 않는다. [types]에 처리기가 있는 종류만 준다.
@@ -190,18 +201,33 @@ class AiJobQueue(
     }
 
     /**
-     * 새 대상([targetId], 예: 새 quiz 행)에 대한 작업을 넣는다. 기존 대기 작업은 **재사용하지 않는다**(다른 대상을 가리키므로).
-     * 같은 노트·종류의 QUEUED 가 이미 있으면 예외 — 퀴즈 POST 는 노트 행을 잠그고 "생성 중이 아님"을 확인한 뒤에만 부르므로
-     * 그 경우는 생기지 않는다(QUIZ 대기 작업은 그 퀴즈가 GENERATING 인 동안만 있다).
+     * 새 대상([targetId], 예: 새 quiz 행)에 대한 작업을 넣는다. 같은 노트·종류의 QUEUED 가 이미 있으면(부분 유니크 충돌 →
+     * ON CONFLICT DO NOTHING) 새 행을 만들지 않고 그 작업을 잠가 대상을 [targetId]로 바꿔 재사용한다(#35 리뷰, 500 대신).
+     * 그 작업이 가리키던 이전 대상은 이미 생성 중이 아니다 — 퀴즈 POST 는 노트를 잠그고 "생성 중이 아님"을 확인한 뒤에만 부른다.
+     * 충돌 직후 워커가 그 작업을 집어 갔으면 한 번 더 넣는다.
      */
     @Transactional
     fun enqueueNew(
         type: AiJobType,
         noteId: Long,
         targetId: Long,
-    ): Long =
-        jobs.insertQueued(type, noteId, targetId, Instant.now(clock).truncatedTo(ChronoUnit.MICROS))
-            ?: error("ai_job already queued: note=$noteId type=$type")
+    ): Long {
+        val now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+        return jobs.insertQueued(type, noteId, targetId, now)
+            ?: jobs.lockQueuedId(type, noteId)?.also { jobs.retarget(it, targetId, now) }
+            ?: jobs.insertQueued(type, noteId, targetId, now)
+            ?: error("ai_job enqueue failed: note=$noteId type=$type")
+    }
+
+    /**
+     * 같은 노트·종류의 QUEUED 작업을 이 트랜잭션이 끝날 때까지 잠그고 id 를 준다(없으면 null).
+     * 잠근 동안 워커(SKIP LOCKED)는 그 작업을 집지 않는다.
+     */
+    @Transactional
+    fun lockQueued(
+        type: AiJobType,
+        noteId: Long,
+    ): Long? = jobs.lockQueuedId(type, noteId)
 
     /** 같은 노트·종류의 대기(QUEUED) 작업이 있는가 */
     @Transactional(readOnly = true)

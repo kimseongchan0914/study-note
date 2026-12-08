@@ -266,6 +266,40 @@ class QuizApiTest : ApiTest() {
     // ------------------------------------------------------------------ 두 번 눌러도 하나
 
     @Test
+    fun `같은 노트의 QUIZ 대기 작업이 남아 있으면 POST 는 500 대신 그 작업을 새 퀴즈에 재사용해 202 GENERATING, 재생성 횟수는 안 센다`() {
+        val (id, oldQuiz) = readyQuiz()
+        // 생성 중이 아닌데 QUEUED 작업이 남은 상태(예: 재시작 복구로 되돌아온 작업)
+        val jobId =
+            jdbc.queryForObject(
+                """
+                insert into ai_job(type, note_id, target_id, status, attempts, run_after, created_at, updated_at)
+                values ('QUIZ', ?, ?, 'QUEUED', 1, ?, ?, ?) returning id
+                """.trimIndent(),
+                Long::class.java,
+                id,
+                oldQuiz,
+                *Array(3) { java.sql.Timestamp.from(Instant.now(clock)) },
+            )!!
+        val usageBefore = usageRow()
+
+        val res = requestQuiz(id, regenerate = true)
+        assertThat(res.status).`as`(res.response.contentAsString).isEqualTo(202)
+        assertThat(res.json()["quizGeneration"]["status"].asText()).isEqualTo("GENERATING")
+        assertThat(res.json()["quiz"]["id"].asLong()).isEqualTo(oldQuiz) // 이전 퀴즈는 계속 풀 수 있다
+        assertThat(usageRow()).isEqualTo(usageBefore) // regens 그대로
+        val newQuiz = quizRows(id).last()["id"] as Long
+        assertThat(newQuiz).isGreaterThan(oldQuiz)
+        val queued = quizJobs(id).filter { it["status"] == "QUEUED" }
+        assertThat(queued).hasSize(1)
+        assertThat(queued.single()["target_id"]).isEqualTo(newQuiz)
+        assertThat(jdbc.queryForObject("select id from ai_job where status = 'QUEUED' and type = 'QUIZ' and note_id = ?", Long::class.java, id)).isEqualTo(jobId)
+
+        assertThat(tick()).isTrue()
+        assertThat(quizView(id)["quiz"]["id"].asLong()).isEqualTo(newQuiz)
+        assertThat(quizRows(id).first()["status"]).isEqualTo("READY") // 이전 퀴즈 행은 그대로
+    }
+
+    @Test
     fun `생성 중에 다시 눌러도(처음·다시 만들기 모두) 퀴즈 행과 작업은 하나, 재생성 횟수도 안 센다`() {
         val id = create()
         assertThat(requestQuiz(id).status).isEqualTo(202)

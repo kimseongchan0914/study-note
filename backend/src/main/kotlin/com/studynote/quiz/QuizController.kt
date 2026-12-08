@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/** API.md §6 퀴즈(생성·조회). 시도·채점은 B7(#17). */
+/** API.md §6 퀴즈(생성·조회). 시도·채점은 [AttemptController]. */
 @RestController
 class QuizController(
     private val quizService: QuizService,

@@ -386,6 +386,45 @@ class GeminiAiClientTest {
         verify(exactly = 0) { usage.blockModel(any()) }
     }
 
+    @Test
+    fun `게이트는 호출마다 INFO 한 줄 - 모델·재시도 여부·결과 종류만, 키·본문·응답 내용은 없다`() {
+        val gateLogs = ListAppender<ILoggingEvent>().apply { start() }
+        val gateLogger = LoggerFactory.getLogger(AiCallGate::class.java) as Logger
+        gateLogger.addAppender(gateLogs)
+        try {
+            val g = gate()
+            stubSequence(
+                429 to error(429, "RESOURCE_EXHAUSTED"),
+                200 to success(okLines),
+                503 to error(503, "UNAVAILABLE"),
+                200 to success("응답 원문 비밀 노트 not json"),
+            )
+            g.call(props.summaryModel) { client.summarize(noteBody) } // 429 → 재시도 성공
+            g.call(props.summaryModel) { client.summarize(noteBody) } // 503 → 재시도 형식 오류
+            every { usage.reserveCall(any()) } returns Reservation.Rejected(LimitReason.DAILY, Instant.parse("2026-12-08T08:00:00Z"))
+            g.call(props.summaryModel) { client.summarize(noteBody) } // 예약 거절(호출 없음)
+
+            val lines = gateLogs.list.map { it.level.toString() + " " + it.formattedMessage }
+            assertThat(lines).containsExactly(
+                "INFO ai call model=test-summary-model retry=false result=RATE_LIMITED_429",
+                "INFO ai call model=test-summary-model retry=true result=OK",
+                "INFO ai call model=test-summary-model retry=false result=TEMPORARY_5XX_OR_TIMEOUT",
+                "INFO ai call model=test-summary-model retry=true result=INVALID_OUTPUT",
+                "INFO ai call model=test-summary-model retry=false result=REJECTED_DAILY",
+            )
+            val text = lines.joinToString("\n")
+            assertThat(text)
+                .doesNotContain(API_KEY)
+                .doesNotContain("비밀 노트")
+                .doesNotContain("노트 본문")
+                .doesNotContain("첫 문장")
+                .doesNotContain("not json")
+                .doesNotContain("secret detail")
+        } finally {
+            gateLogger.detachAppender(gateLogs)
+        }
+    }
+
     companion object {
         const val API_KEY = "test-gemini-key-DO-NOT-LEAK-123"
     }

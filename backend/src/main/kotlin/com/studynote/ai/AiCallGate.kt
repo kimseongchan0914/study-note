@@ -1,5 +1,6 @@
 package com.studynote.ai
 
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
@@ -44,6 +45,9 @@ sealed interface GateResult<out T> {
  *
  * "직전 호출 시각"은 호출이 끝난 시각이다(타임아웃으로 오래 걸린 호출 뒤에도 간격·백오프를 다 기다린다, #31 리뷰).
  * 직전 호출 시각은 메모리에 둔다(서버 1대). 워커는 틱마다 [readyForNext]로 간격을 먼저 확인한다(①).
+ *
+ * 호출(예약 거절 포함)마다 INFO 로그 한 줄: `ai call model=… retry=… result=…`. 모델 이름·재시도 여부·결과 종류만 남기고
+ * API 키·노트 본문·프롬프트·응답 내용(InvalidOutput 의 detail 포함)은 남기지 않는다. 하루 누계는 ai_usage_day 로 본다.
  */
 @Component
 class AiCallGate(
@@ -52,6 +56,8 @@ class AiCallGate(
     private val clock: Clock,
     private val sleeper: Sleeper,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     private val lastCallAt = AtomicReference<Instant?>(null)
 
     private val interval: Duration get() = Duration.ofMillis(props.minIntervalMs)
@@ -63,10 +69,10 @@ class AiCallGate(
         model: String,
         invoke: () -> AiResult<T>,
     ): GateResult<T> {
-        val first = attempt(model, interval, invoke)
+        val first = attempt(model, interval, retry = false, invoke)
         val result =
             if (first is GateResult.Called && first.result.retryable) {
-                attempt(model, maxOf(interval, Duration.ofMillis(props.retryBackoffMs)), invoke)
+                attempt(model, maxOf(interval, Duration.ofMillis(props.retryBackoffMs)), retry = true, invoke)
             } else {
                 first
             }
@@ -77,19 +83,40 @@ class AiCallGate(
     private fun <T> attempt(
         model: String,
         wait: Duration,
+        retry: Boolean,
         invoke: () -> AiResult<T>,
     ): GateResult<T> {
         remaining(wait).takeUnless { it.isZero }?.let(sleeper::sleep)
         val reservation = usage.reserveCall(model)
-        if (reservation is Reservation.Rejected) return GateResult.Rejected(reservation.reason)
+        if (reservation is Reservation.Rejected) {
+            log.info("ai call model={} retry={} result=REJECTED_{}", model, retry, reservation.reason)
+            return GateResult.Rejected(reservation.reason)
+        }
         lastCallAt.set(Instant.now(clock))
+        var outcome = "ERROR"
         try {
-            return GateResult.Called(invoke())
+            val result = invoke()
+            outcome = outcomeOf(result)
+            return GateResult.Called(result)
+        } catch (e: Exception) {
+            outcome = "ERROR_${e.javaClass.simpleName}"
+            throw e
         } finally {
+            log.info("ai call model={} retry={} result={}", model, retry, outcome)
             // 간격·백오프는 호출이 **끝난** 시각부터 잰다 — 25초 타임아웃 뒤에도 재시도 전에 백오프만큼 기다린다.
             lastCallAt.set(Instant.now(clock))
         }
     }
+
+    /** 로그용 결과 이름(내용 없이 종류만) */
+    private fun outcomeOf(result: AiResult<*>): String =
+        when (result) {
+            is AiResult.Success -> "OK"
+            AiResult.RateLimited -> "RATE_LIMITED_429"
+            AiResult.Temporary -> "TEMPORARY_5XX_OR_TIMEOUT"
+            AiResult.ConfigError -> "CONFIG_ERROR"
+            is AiResult.InvalidOutput -> "INVALID_OUTPUT"
+        }
 
     /** 테스트용: 직전 호출 기록을 지운다. */
     fun reset() = lastCallAt.set(null)
