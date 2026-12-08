@@ -16,13 +16,19 @@ beforeEach(() => {
 
 describe('라우트(DESIGN 2장) — 로그인 상태', () => {
   it.each([
-    ['/notes/new', '노트 작성'],
-    ['/notes/3/edit', '노트 수정'],
     ['/notes/3/quiz', '퀴즈 풀이'],
     ['/notes/3/quiz/result/77', '퀴즈 결과 (시도 77)'],
   ])('%s → %s', async (path, heading) => {
     renderApp(path)
     expect(await screen.findByRole('heading', { name: heading, level: 2 })).toBeInTheDocument()
+  })
+
+  it('/notes/new → 새 노트, /notes/3/edit → 노트 수정(내용 채움)', async () => {
+    const { router } = renderApp('/notes/new')
+    expect(await screen.findByRole('heading', { name: '새 노트', level: 1 })).toBeInTheDocument()
+    await router.navigate('/notes/3/edit')
+    expect(await screen.findByRole('heading', { name: '노트 수정', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('N+1 문제와 fetch join')).toBeInTheDocument()
   })
 
   it('/ → 목록, /notes/3 → 상세', async () => {

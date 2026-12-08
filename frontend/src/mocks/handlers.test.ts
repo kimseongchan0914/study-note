@@ -57,7 +57,7 @@ describe('인증·CSRF', () => {
     expect((await call('POST', '/auth/logout')).status).toBe(204)
     const res = await call('GET', '/notes')
     expect(res.status).toBe(401)
-    expect((await res.json()).error).toEqual({ code: 'UNAUTHENTICATED', message: expect.any(String), fields: null, meta: null })
+    expect((await res.json()).error).toEqual({ code: 'UNAUTHENTICATED', message: expect.any(String), fields: null, meta: {} })
   })
 
   it('로그인 실패는 남은 횟수, 5번 넘으면 429 TOO_MANY_ATTEMPTS', async () => {
@@ -139,6 +139,26 @@ describe('노트·태그', () => {
     expect((await long.json()).error).toMatchObject({ code: 'NOTE_TOO_LONG', meta: { length: 20_001, max: 20_000 } })
   })
 
+  it('백엔드 NoteInput과 같은 검증: 공백 본문·태그 길이·중복 제거 뒤 10개', async () => {
+    const blank = await call('POST', '/notes', { title: 't', body: '  \n ', tags: [] })
+    expect((await blank.json()).error).toMatchObject({ code: 'VALIDATION', message: '입력 값을 확인하세요.', fields: { body: '필수 항목' } })
+
+    const longTag = await call('POST', '/notes', { title: 't', body: 'b', tags: ['a'.repeat(31)] })
+    expect((await longTag.json()).error.fields).toEqual({ tags: '각 태그는 1~30자' })
+    expect((await call('POST', '/notes', { title: 't', body: 'b', tags: ['a'.repeat(30)] })).status).toBe(201)
+
+    const eleven = Array.from({ length: 11 }, (_, i) => `t${i}`)
+    expect((await (await call('POST', '/notes', { title: 't', body: 'b', tags: eleven })).json()).error.fields).toEqual({
+      tags: '10개 이하',
+    })
+    // 대소문자 무시 중복을 지운 뒤 10개면 통과
+    expect((await call('POST', '/notes', { title: 't', body: 'b', tags: [...eleven.slice(0, 10), 'T0'] })).status).toBe(201)
+
+    // 필드 오류가 있으면 길이 초과보다 VALIDATION이 먼저
+    const both = await call('POST', '/notes', { title: '', body: 'a'.repeat(20_001), tags: [] })
+    expect((await both.json()).error).toMatchObject({ code: 'VALIDATION', fields: { title: '필수 항목' } })
+  })
+
   it('수정: 본문이 바뀌면 summaryRegenerated + PENDING + 퀴즈 stale, 제목만이면 그대로', async () => {
     const before: NoteDetail = await (await call('GET', '/notes/4')).json()
     expect(before.quiz?.stale).toBe(false)
@@ -212,7 +232,7 @@ describe('AI 생성 흉내', () => {
     expect(Object.keys(u).sort()).toEqual(
       ['blocked', 'blockedReason', 'limit', 'quizBlocked', 'regenLimit', 'regenUsed', 'resetAt', 'summaryBlocked', 'used'].sort(),
     )
-    expect(u).toMatchObject({ used: 12, limit: 50, blocked: false, blockedReason: null })
+    expect(u).toMatchObject({ used: 12, limit: 20, blocked: false, blockedReason: null })
     expect(u.resetAt).toMatch(/^\d{4}-\d{2}-\d{2}T08:00:00Z$/)
   })
 })
@@ -221,7 +241,7 @@ describe('시나리오 스위치', () => {
   it('limited: 사용량 막힘 + 생성 요청 429 AI_LIMIT_REACHED(reason, resetAt)', async () => {
     setScenario('limited')
     const u: AiUsage = await (await call('GET', '/ai/usage')).json()
-    expect(u).toMatchObject({ used: 50, blocked: true, summaryBlocked: true, quizBlocked: true, blockedReason: 'DAILY' })
+    expect(u).toMatchObject({ used: 20, blocked: true, summaryBlocked: true, quizBlocked: true, blockedReason: 'DAILY' })
     const res = await call('POST', '/notes/2/quiz', { regenerate: false })
     expect(res.status).toBe(429)
     expect((await res.json()).error).toMatchObject({ code: 'AI_LIMIT_REACHED', meta: { reason: 'DAILY', resetAt: u.resetAt } })
@@ -249,9 +269,9 @@ describe('시나리오 스위치', () => {
     expect(d.quiz).not.toBeNull()
   })
 
-  it('재생성 10회를 넘으면 429 reason REGEN', async () => {
+  it('재생성 5회를 넘으면 429 reason REGEN', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 3; i++) {
       expect((await call('POST', '/notes/4/summary/regenerate')).status).toBe(202)
       vi.setSystemTime(Date.now() + GENERATION_MS)
       await call('GET', '/notes/4')

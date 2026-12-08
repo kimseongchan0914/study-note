@@ -78,8 +78,12 @@
   .md hr {
     @apply border-border;
   }
-  .md img {
-    @apply h-auto max-w-full;
+  /* 외부 이미지는 그리지 않고 한 줄 박스로 대신한다(Chloe 확정). Markdown.tsx ExternalImage */
+  .md-img {
+    @apply block rounded-control border border-border bg-surface px-3 py-2 text-small text-text;
+  }
+  .md-img + .md-img {
+    @apply mt-2;
   }
   .md strong {
     @apply font-semibold;

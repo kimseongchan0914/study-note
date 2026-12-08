@@ -11,6 +11,7 @@ import sql from 'highlight.js/lib/languages/sql'
 import typescript from 'highlight.js/lib/languages/typescript'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { cn } from '../../lib/cn'
+import { safeImageHref } from './safeImageHref'
 
 /** DESIGN 8장: 구문 강조는 이 7개 언어만 등록한다(별칭 kt·sh·yml·ts 등은 각 문법이 등록). */
 const HIGHLIGHT_LANGUAGES = { kotlin, java, sql, yaml, json, bash, typescript }
@@ -34,7 +35,41 @@ function codeLanguage(pre: Element | undefined): string | null {
   return null
 }
 
+/**
+ * 외부 이미지는 불러오지 않고 한 줄 박스로 보여 준다(Chloe 확정: 추적·혼합 콘텐츠·레이아웃 깨짐 방지).
+ * "🖼 이미지: {alt} · 원본 열기" / alt가 없으면 "🖼 이미지 · 원본 열기". 원본 열기는 안전한 주소일 때만 링크.
+ * 문단(p) 안에 들어가므로 span으로 그린다.
+ */
+function ExternalImage({ src, alt }: { src?: unknown; alt?: unknown }) {
+  const href = safeImageHref(src)
+  const label = typeof alt === 'string' ? alt.trim() : ''
+  return (
+    <span className="md-img" data-md-img="">
+      <span aria-hidden="true">🖼 </span>
+      이미지
+      {label && (
+        <>
+          : <span className="text-text-muted">{label}</span>
+        </>
+      )}
+      {href && (
+        <>
+          {' · '}
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            원본 열기
+          </a>
+        </>
+      )}
+    </span>
+  )
+}
+
 const components: Components = {
+  // 이미지(sanitize 뒤의 img)는 그리지 않고 박스로 바꾼다.
+  img: ({ node, src, alt }) => {
+    void node
+    return <ExternalImage src={src} alt={alt} />
+  },
   // 링크는 모두 새 창. 원래 페이지를 새 창이 조작하지 못하게 noopener, 리퍼러도 보내지 않는다.
   a: ({ node, ...props }) => {
     void node // DOM 속성으로 넘기지 않는다

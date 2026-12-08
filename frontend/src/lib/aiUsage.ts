@@ -1,18 +1,26 @@
 import type { AiUsage } from '../api/types'
 import { formatResetTime } from './time'
 
-/** 4장 한도 배너 문구. 시각을 모르면 시각 부분만 뺀다. */
-export function limitBannerText(resetAt: string | null | undefined): string {
+/**
+ * AI 사용량 문구(DESIGN v0.5 3.2·4장). 하루 한도는 실제 호출 수(재시도 포함)로 세므로
+ * used·limit 숫자는 화면에 쓰지 않는다. 평소에는 아무것도 보이지 않고, 막혔을 때만 문구와 풀리는 시각을 보인다.
+ */
+
+function withResetTime(head: string, resetAt: string | null | undefined): string {
   const time = formatResetTime(resetAt)
-  const head = time ? `오늘 AI 사용량을 다 썼어요. ${time}에 다시 쓸 수 있어요.` : '오늘 AI 사용량을 다 썼어요.'
-  return `${head} 노트 쓰기와 퀴즈 풀기는 계속 돼요.`
+  return time ? `${head} ${time}에 다시 쓸 수 있어요.` : head
 }
 
-/** 사용량 한 줄. 한쪽 기능만 막혔으면 그 기능이 언제 풀리는지 덧붙인다(DESIGN 3.2). */
-export function usageLineText(u: AiUsage): string {
-  const base = `오늘 AI ${u.used}/${u.limit}회`
-  const time = formatResetTime(u.resetAt)
-  if (u.quizBlocked && !u.summaryBlocked) return time ? `${base} · 퀴즈 만들기는 ${time}부터` : `${base} · 퀴즈 만들기는 잠시 막혔어요`
-  if (u.summaryBlocked && !u.quizBlocked) return time ? `${base} · 요약은 ${time}부터` : `${base} · 요약은 잠시 막혔어요`
-  return base
+/** 둘 다 막힘(blocked): 목록 위 경고 배너. 시각을 모르면 시각 부분만 뺀다. */
+export function limitBannerText(resetAt: string | null | undefined): string {
+  return `${withResetTime('오늘 AI 사용량을 다 썼어요.', resetAt)} 노트 쓰기와 퀴즈 풀기는 계속 돼요.`
+}
+
+/** 한쪽만 막힘: 목록 위 경고 색 작은 줄. 막힌 게 없거나 둘 다 막혔으면(배너가 대신) null. */
+export function partialLimitText(u: AiUsage): string | null {
+  const both = u.blocked || (u.summaryBlocked && u.quizBlocked)
+  if (both) return null
+  if (u.quizBlocked) return withResetTime('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요.', u.resetAt)
+  if (u.summaryBlocked) return withResetTime('오늘 요약에 쓸 AI 사용량을 다 썼어요.', u.resetAt)
+  return null
 }

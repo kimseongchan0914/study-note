@@ -119,12 +119,13 @@ describe('Dialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce()
   })
 
-  it('tone="danger"면 확인 버튼은 danger 변형(파란 primary가 아님)', async () => {
+  it('tone="danger"면 확인 버튼은 채운 danger(배경 danger, 흰 글자, 파란 primary가 아님)', async () => {
     render(<DialogHarness />)
     await userEvent.click(screen.getByRole('button', { name: '삭제' }))
     const dialog = screen.getByRole('dialog')
     const confirm = screen.getAllByRole('button', { name: '삭제' }).find((b) => dialog.contains(b))!
-    expect(confirm).toHaveClass('text-danger')
+    expect(confirm).toHaveClass('bg-danger', 'text-white')
     expect(confirm).not.toHaveClass('bg-primary')
+    expect(confirm).not.toHaveClass('border-danger/40')
   })
 })

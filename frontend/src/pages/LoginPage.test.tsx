@@ -98,7 +98,7 @@ describe('로그인 성공과 next 복귀', () => {
   it('세션 만료 → 다시 로그인 → 원래 보던 화면으로 돌아온다', async () => {
     resetMockState({ loggedIn: true })
     const { router } = renderApp('/notes/4/edit')
-    await screen.findByRole('heading', { name: '노트 수정', level: 2 })
+    await screen.findByRole('heading', { name: '노트 수정', level: 1 })
     // 세션 만료: 다음 API 호출이 401
     resetMockState({ loggedIn: false })
     window.history.replaceState(null, '', '/notes/4/edit')
@@ -109,7 +109,7 @@ describe('로그인 성공과 next 복귀', () => {
 
     const user = userEvent.setup()
     await submit(user, MOCK_USERNAME, MOCK_PASSWORD)
-    await screen.findByRole('heading', { name: '노트 수정', level: 2 })
+    await screen.findByRole('heading', { name: '노트 수정', level: 1 })
     expect(currentPath(router)).toBe('/notes/4/edit')
   })
 })

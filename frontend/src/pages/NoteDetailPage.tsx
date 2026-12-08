@@ -1,25 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, isApiError } from '../api/client'
-import { queries, queryKeys } from '../api/queries'
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useParams } from 'react-router-dom'
+import { isApiError } from '../api/client'
+import { queries } from '../api/queries'
 import type { NoteDetail } from '../api/types'
 import { Page } from '../components/layout/Page'
 import { IconButton, TopBar } from '../components/layout/TopBar'
 import { Markdown } from '../components/markdown/LazyMarkdown'
-import { Badge, Button, Dialog, Skeleton } from '../components/ui'
+import { useDeleteNote } from '../components/notes/DeleteNoteDialog'
+import { NoteNotFound } from '../components/notes/NoteNotFound'
+import { Badge, Button, Skeleton, Toast } from '../components/ui'
 import { describeError } from '../lib/errors'
+import { parseNoteId } from '../lib/noteId'
 import { formatRelativeDate } from '../lib/time'
-import type { ListLocationState } from './NoteListPage'
+import { useFlashToast } from '../lib/useFlashToast'
 
-export const DELETE_DESCRIPTION = '이 노트와 요약·퀴즈·점수 기록이 모두 지워져요'
-export const DELETED_TOAST = '노트를 지웠어요'
-
-function parseId(raw: string | undefined): number | null {
-  if (!raw || !/^\d{1,15}$/.test(raw)) return null
-  const n = Number(raw)
-  return n > 0 ? n : null
-}
+export { DELETE_DESCRIPTION, DELETED_TOAST } from '../components/notes/DeleteNoteDialog'
 
 /**
  * 상세(DESIGN 3.4). 제목 → 태그·수정일 → 요약 카드 → 퀴즈 카드 → 본문(마크다운).
@@ -27,29 +23,12 @@ function parseId(raw: string | undefined): number | null {
  * 요약·퀴즈 카드는 자리만 둔다(#14 P5, #16 P6).
  */
 export function NoteDetailPage() {
-  const id = parseId(useParams().id)
+  const id = parseNoteId(useParams().id)
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const note = useQuery({ ...queries.note(id ?? 0), enabled: id !== null })
-  const [confirmOpen, setConfirmOpen] = useState(false)
-
-  const remove = useMutation({
-    mutationFn: () => api.delete(`/notes/${id}`),
-    onSuccess: () => finishDelete(),
-    onError: (e) => {
-      // 이미 지워진 노트면 지운 것과 같다.
-      if (isApiError(e) && e.code === 'NOT_FOUND') finishDelete()
-    },
-  })
-
-  function finishDelete() {
-    setConfirmOpen(false)
-    // 상세 캐시는 지우지 않는다(지우면 아직 붙어 있는 이 화면이 다시 불러 404를 낸다). 목록·태그만 새로 읽게 한다.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.notesAll })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.tags })
-    const state: ListLocationState = { toast: DELETED_TOAST }
-    navigate('/', { replace: true, state })
-  }
+  const del = useDeleteNote(id)
+  // 저장 후 넘어오면 "저장했어요" 등(작성/수정 화면이 넘긴 토스트)
+  const { toast, closeToast } = useFlashToast()
 
   const loaded = note.data
 
@@ -67,18 +46,13 @@ export function NoteDetailPage() {
               <IconButton label="수정" onClick={() => navigate(`/notes/${loaded.id}/edit`)}>
                 ✎
               </IconButton>
-              <MoreMenu
-                onDelete={() => {
-                  remove.reset()
-                  setConfirmOpen(true)
-                }}
-              />
+              <MoreMenu onDelete={del.openConfirm} />
             </>
           )
         }
       />
       {id === null ? (
-        <NotFound />
+        <NoteNotFound />
       ) : note.isPending ? (
         <Page width="detail">
           <div className="mx-auto max-w-content pc:mx-0">
@@ -88,7 +62,7 @@ export function NoteDetailPage() {
         </Page>
       ) : note.isError ? (
         isApiError(note.error) && note.error.code === 'NOT_FOUND' ? (
-          <NotFound />
+          <NoteNotFound />
         ) : (
           <Page className="flex flex-col items-center gap-3 pt-16 text-center">
             <p role="alert">{describeError(note.error).message}</p>
@@ -101,27 +75,8 @@ export function NoteDetailPage() {
         <NoteView note={note.data} />
       )}
 
-      <Dialog
-        open={confirmOpen}
-        title="노트를 지울까요?"
-        description={
-          <>
-            {DELETE_DESCRIPTION}
-            {remove.isError && (
-              <span role="alert" className="mt-2 block text-danger">
-                {describeError(remove.error).message}
-              </span>
-            )}
-          </>
-        }
-        confirmLabel="삭제"
-        tone="danger"
-        confirmLoading={remove.isPending}
-        onConfirm={() => remove.mutate()}
-        onClose={() => {
-          if (!remove.isPending) setConfirmOpen(false)
-        }}
-      />
+      {del.dialog}
+      {toast && <Toast message={toast} onClose={closeToast} />}
     </>
   )
 }
@@ -170,17 +125,6 @@ function CardSlot({ title }: { title: string }) {
       <h2 className="text-heading">{title}</h2>
       <p className="mt-1 text-small text-text-muted">준비 중이에요.</p>
     </section>
-  )
-}
-
-function NotFound() {
-  return (
-    <Page className="flex flex-col items-center gap-3 pt-16 text-center">
-      <p role="alert">노트를 찾을 수 없어요. 삭제됐을 수 있어요.</p>
-      <Link to="/" className="inline-flex h-touch items-center px-2 text-small text-primary underline">
-        목록으로
-      </Link>
-    </Page>
   )
 }
 

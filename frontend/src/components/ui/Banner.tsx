@@ -10,6 +10,8 @@ interface BannerProps {
   onClose?: () => void
   /** 상태 변화 알림(aria-live="polite") */
   live?: boolean
+  /** tone과 상관없이 role="alert"로 한 번 바로 읽힌다(세션 만료 안내 등) */
+  alert?: boolean
   className?: string
 }
 
@@ -21,10 +23,10 @@ const toneClass: Record<BannerTone, string> = {
 
 const icon: Record<BannerTone, string> = { info: 'ⓘ', warning: '⚠', danger: '!' }
 
-export function Banner({ tone = 'info', children, onClose, live, className }: BannerProps) {
+export function Banner({ tone = 'info', children, onClose, live, alert, className }: BannerProps) {
   return (
     <div
-      role={tone === 'danger' ? 'alert' : 'status'}
+      role={alert || tone === 'danger' ? 'alert' : 'status'}
       aria-live={live ? 'polite' : undefined}
       className={cn('flex items-start gap-2 rounded-control p-3 text-small', toneClass[tone], className)}
     >

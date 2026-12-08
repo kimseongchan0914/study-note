@@ -1,4 +1,4 @@
-import { QueryClient, queryOptions } from '@tanstack/react-query'
+import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query'
 import { api, apiRequest, isApiError } from './client'
 import type {
   AiUsage,
@@ -68,11 +68,29 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < 2
 }
 
+/**
+ * 요청 시점 429 AI_LIMIT_REACHED 중 앱 하루 상한·구글 차단(reason DAILY·PROVIDER)인지.
+ * REGEN은 다시 만들기 횟수만 다 쓴 것이라 사용량(usage)의 막힘 상태는 그대로다.
+ */
+export function isAiUsageLimitError(error: unknown): boolean {
+  if (!isApiError(error) || error.code !== 'AI_LIMIT_REACHED') return false
+  const reason = error.meta?.reason
+  return reason !== 'REGEN'
+}
+
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  // 생성 요청(요약 다시 생성·퀴즈 만들기 등 mutation)이 429 DAILY·PROVIDER로 막히면
+  // usage를 다시 읽어 카드·버튼의 막힘 상태를 갱신한다(DESIGN v0.5 4장). 화면마다 따로 처리하지 않아도 된다.
+  const client: QueryClient = new QueryClient({
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        if (isAiUsageLimitError(error)) void client.invalidateQueries({ queryKey: queryKeys.aiUsage })
+      },
+    }),
     defaultOptions: {
       queries: { retry: shouldRetry, refetchOnWindowFocus: false, staleTime: 10_000 },
       mutations: { retry: false },
     },
   })
+  return client
 }

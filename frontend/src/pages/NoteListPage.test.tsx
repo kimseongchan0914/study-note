@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createQueryClient } from '../api/queries'
+import { createQueryClient, queryKeys } from '../api/queries'
 import type { AiUsage } from '../api/types'
 import * as db from '../mocks/db'
 import { errorResponse, resetMockState } from '../mocks/handlers'
@@ -72,10 +72,13 @@ describe('목록 기본(DESIGN 3.2)', () => {
     expect(main).not.toHaveClass('pb-12')
   })
 
-  it('AI 사용량 한 줄', async () => {
-    renderApp('/')
-    expect(await screen.findByText('오늘 AI 12/50회')).toHaveClass('text-text-muted')
-    expect(screen.queryByRole('status', { name: /사용량/ })).toBeNull()
+  it('평소에는 AI 사용량 숫자·안내를 보이지 않는다(DESIGN v0.5)', async () => {
+    const { queryClient } = renderApp('/')
+    await cards()
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.aiUsage)?.status).toBe('success'))
+    expect(screen.queryByText(/오늘 AI/)).toBeNull()
+    expect(screen.queryByText(/\d+\/\d+회/)).toBeNull()
+    expect(screen.queryByText(/사용량/)).toBeNull()
   })
 
   it('노트 카드를 누르면 상세로', async () => {
@@ -232,15 +235,15 @@ describe('AI 한도 표시', () => {
     expect(banner).toHaveTextContent(
       '오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요. 노트 쓰기와 퀴즈 풀기는 계속 돼요.',
     )
-    expect(screen.queryByText(/오늘 AI \d+\/\d+회/)).toBeNull()
+    expect(screen.queryByText(/\d+\/\d+회/)).toBeNull()
     expect(await cards()).toHaveLength(4) // 목록은 그대로 쓴다
   })
 
   const usage = (patch: Partial<AiUsage>): AiUsage => ({
     used: 12,
-    limit: 50,
+    limit: 20,
     regenUsed: 2,
-    regenLimit: 10,
+    regenLimit: 5,
     resetAt: '2026-12-08T08:00:00Z',
     blocked: false,
     summaryBlocked: false,
@@ -250,13 +253,14 @@ describe('AI 한도 표시', () => {
   })
 
   it.each([
-    [{ quizBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 AI 12/50회 · 퀴즈 만들기는 오후 5시부터'],
-    [{ summaryBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 AI 12/50회 · 요약은 오후 5시부터'],
-  ])('한쪽만 막힘: 배너 없이 경고 색 사용량 줄 %o', async (patch, text) => {
+    [{ quizBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'],
+    [{ summaryBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 요약에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'],
+  ])('한쪽만 막힘: 배너 없이 경고 색 작은 줄(숫자 없음) %o', async (patch, text) => {
     server.use(http.get('/api/ai/usage', () => HttpResponse.json(usage(patch))))
     renderApp('/')
     expect(await screen.findByText(text)).toHaveClass('text-warning')
     expect(screen.queryByText(/오늘 AI 사용량을 다 썼어요/)).toBeNull()
+    expect(screen.queryByText(/12|20회/)).toBeNull()
   })
 
   it('사용량을 못 불러오면 줄을 숨기고 목록은 보인다', async () => {
