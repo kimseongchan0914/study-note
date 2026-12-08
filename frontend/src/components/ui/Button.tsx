@@ -2,7 +2,8 @@ import { forwardRef, type ButtonHTMLAttributes } from 'react'
 import { cn } from '../../lib/cn'
 import { Spinner } from './Spinner'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
+/** danger는 테두리형(화면 안 위험 버튼), danger-solid는 채운 위험 버튼(위험 확인 모달의 확인, Chloe 확정) */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid'
 export type ButtonSize = 'md' | 'lg'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -19,6 +20,7 @@ const variantClass: Record<ButtonVariant, string> = {
   secondary: 'border border-border bg-bg text-text hover:border-text-subtle active:bg-surface',
   ghost: 'px-2 text-primary hover:bg-primary-soft active:bg-primary-soft',
   danger: 'border border-danger/40 bg-bg text-danger hover:bg-danger-soft active:bg-danger-soft',
+  'danger-solid': 'bg-danger text-white hover:bg-danger/90 active:bg-danger/90',
 }
 
 const sizeClass: Record<ButtonSize, string> = {

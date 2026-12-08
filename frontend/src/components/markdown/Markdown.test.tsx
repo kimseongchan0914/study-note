@@ -135,3 +135,52 @@ describe('Markdown XSS 방어(rehype-sanitize, rehype-raw 없음)', () => {
     for (const el of root.querySelectorAll('[id]')) expect(el.id).toMatch(/^user-content-/)
   })
 })
+
+describe('외부 이미지 박스(Chloe 확정)', () => {
+  it('img를 그리지 않고 "🖼 이미지: {alt} · 원본 열기" 박스, 원본 열기는 새 창 링크', () => {
+    const root = renderMd('앞 ![구조도](https://example.com/a.png) 뒤')
+    expect(root.querySelector('img')).toBeNull()
+    const box = root.querySelector('.md-img')!
+    expect(box).toHaveTextContent('🖼 이미지: 구조도 · 원본 열기')
+    expect(box.querySelector('.text-text-muted')).toHaveTextContent('구조도')
+    const link = screen.getByRole('link', { name: '원본 열기' })
+    expect(link).toHaveAttribute('href', 'https://example.com/a.png')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('alt가 없으면 "🖼 이미지 · 원본 열기"', () => {
+    const root = renderMd('![](http://example.com/b.png)')
+    expect(root.querySelector('.md-img')).toHaveTextContent(/^🖼 이미지 · 원본 열기$/)
+    expect(root.querySelector('.md-img .text-text-muted')).toBeNull()
+  })
+
+  it.each([
+    ['javascript:alert(1)'],
+    ['JaVaScRiPt:alert(1)'],
+    ['data:image/png;base64,AAAA'],
+    ['vbscript:msgbox(1)'],
+    ['/relative.png'],
+  ])('위험하거나 절대 주소가 아닌 src %s 는 링크를 만들지 않는다', (src) => {
+    const root = renderMd(`![그림](${src})`)
+    expect(root.querySelector('img')).toBeNull()
+    expect(root.querySelector('.md-img')).toHaveTextContent(/^🖼 이미지: 그림$/)
+    expect(root.querySelector('a')).toBeNull()
+    expect(root.innerHTML).not.toMatch(/javascript:|vbscript:|data:image/i)
+  })
+
+  it('원본 HTML <img>는 여전히 버린다(박스도 만들지 않음)', () => {
+    const root = renderMd('<img src="https://example.com/x.png" alt="x">')
+    expect(root.querySelector('img')).toBeNull()
+    expect(root.querySelector('.md-img')).toBeNull()
+  })
+})
+
+describe('safeImageHref', () => {
+  it('http(s)만 통과', async () => {
+    const { safeImageHref } = await import('./safeImageHref')
+    expect(safeImageHref('https://a.b/c.png')).toBe('https://a.b/c.png')
+    expect(safeImageHref(' http://a.b/ ')).toBe('http://a.b/')
+    for (const bad of ['javascript:alert(1)', 'data:,x', 'ftp://a.b', '', null, undefined, 3]) expect(safeImageHref(bad)).toBeNull()
+  })
+})

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { queries } from '../api/queries'
 import type { NoteListItem } from '../api/types'
 import { AppMenu } from '../components/layout/AppMenu'
@@ -11,6 +11,7 @@ import { NoteCard } from '../components/notes/NoteCard'
 import { TagFilter } from '../components/notes/TagFilter'
 import { Button, Skeleton, Toast } from '../components/ui'
 import { useDelayedFlag } from '../lib/useDelayedFlag'
+import { useFlashToast, type ToastLocationState } from '../lib/useFlashToast'
 
 export const PAGE_SIZE = 20
 /** 첫 요청이 이만큼 넘게 걸리면 Render 무료 서버가 깨어나는 중으로 본다(DESIGN 3.2). */
@@ -21,9 +22,7 @@ export const LOAD_FAILED_MESSAGE = '목록을 불러오지 못했어요'
 export const WAKING_MESSAGE = '서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요.'
 
 /** 다른 화면이 목록으로 보내며 띄울 토스트(예: 삭제 후 "노트를 지웠어요"). */
-export interface ListLocationState {
-  toast?: string
-}
+export type ListLocationState = ToastLocationState
 
 /**
  * 목록(DESIGN 3.2). 최신 수정순, 태그 칩으로 거르기(?tag=, 대소문자 무시), "더 보기"로 다음 페이지.
@@ -32,18 +31,7 @@ export interface ListLocationState {
 export function NoteListPage() {
   const [params, setParams] = useSearchParams()
   const tag = params.get('tag')?.trim() || null
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [toast, setToast] = useState<string | null>(() => (location.state as ListLocationState | null)?.toast ?? null)
-
-  // 새로고침·뒤로 가기에서 토스트가 다시 뜨지 않게 history state를 비운다.
-  useEffect(() => {
-    if ((location.state as ListLocationState | null)?.toast) {
-      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
-    }
-  }, [location, navigate])
-
-  const closeToast = useCallback(() => setToast(null), [])
+  const { toast, closeToast } = useFlashToast()
 
   function selectTag(next: string | null) {
     setParams(next ? { tag: next } : {}, { replace: false })

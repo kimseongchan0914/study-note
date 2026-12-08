@@ -74,7 +74,7 @@ describe('목록 기본(DESIGN 3.2)', () => {
 
   it('AI 사용량 한 줄', async () => {
     renderApp('/')
-    expect(await screen.findByText('오늘 AI 12/50회')).toHaveClass('text-text-muted')
+    expect(await screen.findByText('오늘 AI 12/20회')).toHaveClass('text-text-muted')
     expect(screen.queryByRole('status', { name: /사용량/ })).toBeNull()
   })
 
@@ -238,9 +238,9 @@ describe('AI 한도 표시', () => {
 
   const usage = (patch: Partial<AiUsage>): AiUsage => ({
     used: 12,
-    limit: 50,
+    limit: 20,
     regenUsed: 2,
-    regenLimit: 10,
+    regenLimit: 5,
     resetAt: '2026-12-08T08:00:00Z',
     blocked: false,
     summaryBlocked: false,
@@ -250,8 +250,8 @@ describe('AI 한도 표시', () => {
   })
 
   it.each([
-    [{ quizBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 AI 12/50회 · 퀴즈 만들기는 오후 5시부터'],
-    [{ summaryBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 AI 12/50회 · 요약은 오후 5시부터'],
+    [{ quizBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 AI 12/20회 · 퀴즈 만들기는 오후 5시부터'],
+    [{ summaryBlocked: true, blockedReason: 'PROVIDER' as const }, '오늘 AI 12/20회 · 요약은 오후 5시부터'],
   ])('한쪽만 막힘: 배너 없이 경고 색 사용량 줄 %o', async (patch, text) => {
     server.use(http.get('/api/ai/usage', () => HttpResponse.json(usage(patch))))
     renderApp('/')

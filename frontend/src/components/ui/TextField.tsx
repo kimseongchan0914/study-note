@@ -32,7 +32,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
           'h-tap w-full rounded-control border border-border bg-bg px-3 text-body text-text outline-none',
           'placeholder:text-text-subtle focus:border-primary focus:shadow-[0_0_0_3px_theme(colors.primary.soft)]',
           'disabled:cursor-not-allowed disabled:opacity-40',
-          error && 'border-danger focus:border-danger',
+          error && 'border-danger focus:border-danger focus-visible:ring-danger',
         )}
         {...rest}
       />

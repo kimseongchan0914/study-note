@@ -15,8 +15,8 @@ import { getScenario } from './scenario'
 /** 요약·퀴즈 생성이 끝나기까지 걸리는 시간(목) */
 export const GENERATION_MS = 4_000
 export const NOTE_BODY_MAX = 20_000
-export const DAILY_LIMIT = 50
-export const REGEN_LIMIT = 10
+export const DAILY_LIMIT = 20
+export const REGEN_LIMIT = 5
 
 interface StoredQuestion extends QuizQuestion {
   correctAnswer: number

@@ -51,7 +51,8 @@ export function errorResponse(
   extra: { fields?: Record<string, string>; meta?: ApiErrorMeta } = {},
 ) {
   const body: ApiErrorBody = {
-    error: { code, message, fields: extra.fields ?? null, meta: extra.meta ?? null },
+    // 백엔드 ErrorResponse와 같게 meta는 없으면 빈 객체, fields는 없으면 null.
+    error: { code, message, fields: extra.fields ?? null, meta: extra.meta ?? {} },
   }
   return HttpResponse.json(body, { status })
 }
@@ -104,24 +105,34 @@ function notFound() {
   return errorResponse(404, 'NOT_FOUND', '찾을 수 없습니다.')
 }
 
-/** POST·PUT 노트 검증(API.md §3). */
+/**
+ * POST·PUT 노트 검증(API.md §3). 백엔드 NoteInput.from과 같은 순서·문구:
+ * 제목 trim 후 1~200자, 본문 공백만이면 필수, 태그는 각각 trim 후 1~30자 → 대소문자 무시 중복 제거 → 10개 이하.
+ * 필드 오류가 없을 때만 길이(UTF-16) 초과를 NOTE_TOO_LONG으로 본다.
+ */
 function validateNote(input: Partial<NoteInput>) {
   const fields: Record<string, string> = {}
   const title = typeof input.title === 'string' ? input.title.trim() : ''
   const body = typeof input.body === 'string' ? input.body : ''
-  const tags = Array.isArray(input.tags) ? input.tags : []
+  const rawTags: unknown[] = Array.isArray(input.tags) ? input.tags : []
   if (!title) fields.title = '필수 항목'
   else if (title.length > 200) fields.title = '200자 이하'
-  if (!body) fields.body = '필수 항목'
-  if (tags.length > 10) fields.tags = '10개 이하'
-  else if (tags.some((t) => typeof t !== 'string' || !t.trim() || t.trim().length > 30)) fields.tags = '각 1~30자'
-  if (Object.keys(fields).length) return errorResponse(400, 'VALIDATION', '입력값이 올바르지 않습니다.', { fields })
+  if (!body.trim()) fields.body = '필수 항목'
+  const trimmed = rawTags.map((t) => (typeof t === 'string' ? t.trim() : ''))
+  let tags: string[] = []
+  if (trimmed.some((t) => !t || t.length > 30)) fields.tags = '각 태그는 1~30자'
+  else {
+    const seen = new Set<string>()
+    tags = trimmed.filter((t) => !seen.has(t.toLowerCase()) && !!seen.add(t.toLowerCase()))
+    if (tags.length > 10) fields.tags = '10개 이하'
+  }
+  if (Object.keys(fields).length) return errorResponse(400, 'VALIDATION', '입력 값을 확인하세요.', { fields })
   if (body.length > db.NOTE_BODY_MAX) {
     return errorResponse(400, 'NOTE_TOO_LONG', '본문이 너무 깁니다.', {
       meta: { length: body.length, max: db.NOTE_BODY_MAX },
     })
   }
-  return { title, body, tags: tags as string[] }
+  return { title, body, tags }
 }
 
 async function readJson<T>(request: Request): Promise<Partial<T>> {
@@ -154,7 +165,7 @@ export const handlers = [
     route(async ({ request }) => {
       const body = await readJson<{ username: string; password: string }>(request)
       if (!body.username || !body.password) {
-        return errorResponse(400, 'VALIDATION', '입력값이 올바르지 않습니다.', {
+        return errorResponse(400, 'VALIDATION', '입력 값을 확인하세요.', {
           fields: { ...(body.username ? {} : { username: '필수 항목' }), ...(body.password ? {} : { password: '필수 항목' }) },
         })
       }
@@ -199,7 +210,7 @@ export const handlers = [
       const page = Number(url.searchParams.get('page') ?? '0')
       const size = Number(url.searchParams.get('size') ?? '20')
       if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 50) {
-        return errorResponse(400, 'VALIDATION', '입력값이 올바르지 않습니다.', {
+        return errorResponse(400, 'VALIDATION', '입력 값을 확인하세요.', {
           fields: { ...(size < 1 || size > 50 ? { size: '1~50' } : { page: '0 이상' }) },
         })
       }
@@ -297,7 +308,7 @@ export const handlers = [
         answers.length !== quiz.questions.length ||
         answers.some((a) => !Number.isInteger(a) || a < 0 || a > 3)
       ) {
-        return errorResponse(400, 'VALIDATION', '입력값이 올바르지 않습니다.', { fields: { answers: '문항 수만큼 0~3' } })
+        return errorResponse(400, 'VALIDATION', '입력 값을 확인하세요.', { fields: { answers: '문항 수만큼 0~3' } })
       }
       return HttpResponse.json(db.submitAttempt(quiz, answers), { status: 201 })
     }),

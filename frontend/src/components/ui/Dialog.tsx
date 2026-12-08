@@ -8,7 +8,7 @@ interface DialogProps {
   description?: ReactNode
   confirmLabel: string
   cancelLabel?: string
-  /** danger면 확인 버튼이 위험 버튼(삭제 등) */
+  /** danger면 확인 버튼이 채운 위험 버튼(삭제 등) */
   tone?: 'default' | 'danger'
   confirmLoading?: boolean
   onConfirm: () => void
@@ -102,8 +102,9 @@ export function Dialog({
             {cancelLabel}
           </Button>
           <Button
-            // 위험 확인은 danger 버튼(DESIGN 7장 Modal). primary에 bg-danger를 덧붙이면 CSS 순서상 bg-primary가 이겨 파랗게 보였다.
-            variant={tone === 'danger' ? 'danger' : 'primary'}
+            // 위험 확인은 채운 danger 버튼(DESIGN 7장 Modal, Chloe 확정: 배경 danger + 흰 글자).
+            // primary에 bg-danger를 덧붙이면 CSS 순서상 bg-primary가 이겨 파랗게 보였으므로 변형으로 둔다.
+            variant={tone === 'danger' ? 'danger-solid' : 'primary'}
             size="lg"
             className="flex-1"
             loading={confirmLoading}
