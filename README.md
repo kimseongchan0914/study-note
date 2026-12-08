@@ -6,7 +6,7 @@
 
 - 프론트: React + Vite + TypeScript + Tailwind (`frontend/`)
 - 백엔드: Spring Boot 3 + Kotlin + JPA + PostgreSQL (`backend/`), 프론트 빌드를 함께 서빙
-- AI: Gemini API 무료 등급 (하루 50회 상한)
+- AI: Gemini API 무료 등급 (하루 상한 기본 20회, 최대 50회)
 - 배포: Render 무료 + Neon 무료 Postgres
 
 ## 개발
