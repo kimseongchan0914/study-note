@@ -1,0 +1,29 @@
+package com.studynote.ai
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+
+/**
+ * AI 설정(ARCH §6·§8). application.yml 의 `ai.*` ← 환경변수 AI_PROVIDER, AI_DAILY_LIMIT, AI_DAILY_REGEN_LIMIT,
+ * AI_MIN_INTERVAL_MS, AI_TIMEOUT_MS, GEMINI_SUMMARY_MODEL, GEMINI_QUIZ_MODEL, GEMINI_QUIZ_FALLBACK_MODEL.
+ */
+@ConfigurationProperties("ai")
+data class AiProperties(
+    /** `fake`(기본, 로컬·CI·테스트) / `gemini`(운영, B5) */
+    val provider: String = "fake",
+    val dailyLimit: Int = 50,
+    val dailyRegenLimit: Int = 10,
+    val minIntervalMs: Long = 4_000,
+    val timeoutMs: Long = 25_000,
+    val summaryModel: String = "gemini-3.5-flash-lite",
+    val quizModel: String = "gemini-3.6-flash",
+    /** 빈 값이면 끔 */
+    val quizFallbackModel: String = "",
+    val worker: Worker = Worker(),
+) {
+    data class Worker(
+        /** false 면 @Scheduled 틱을 돌리지 않는다(테스트는 [AiJobWorker.tick]을 직접 부른다). */
+        val enabled: Boolean = true,
+        /** 틱 간격(ARCH §4: 1초) */
+        val pollMs: Long = 1_000,
+    )
+}
