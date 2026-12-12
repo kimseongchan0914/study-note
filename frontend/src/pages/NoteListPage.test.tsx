@@ -260,7 +260,7 @@ describe('AI 한도 표시', () => {
     renderApp('/')
     expect(await screen.findByText(text)).toHaveClass('text-warning')
     expect(screen.queryByText(/오늘 AI 사용량을 다 썼어요/)).toBeNull()
-    expect(screen.queryByText(/12|20회/)).toBeNull()
+    expect(screen.queryByText(/12\s*\/\s*20|20회/)).toBeNull() // 날짜 "12월 3일"과 겹치지 않게 사용량 모양만
   })
 
   it('사용량을 못 불러오면 줄을 숨기고 목록은 보인다', async () => {
