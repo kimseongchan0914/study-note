@@ -17,10 +17,15 @@ beforeEach(() => {
 describe('라우트(DESIGN 2장) — 로그인 상태', () => {
   it.each([
     ['/notes/3/quiz', '퀴즈 풀이'],
-    ['/notes/3/quiz/result/77', '퀴즈 결과 (시도 77)'],
   ])('%s → %s', async (path, heading) => {
     renderApp(path)
     expect(await screen.findByRole('heading', { name: heading, level: 2 })).toBeInTheDocument()
+  })
+
+  it('/notes/3/quiz/result/78 → 결과(점수)', async () => {
+    renderApp('/notes/3/quiz/result/78')
+    expect(await screen.findByRole('heading', { name: '결과', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: '점수' })).toHaveTextContent('3 / 3')
   })
 
   it('/notes/new → 새 노트, /notes/3/edit → 노트 수정(내용 채움)', async () => {
