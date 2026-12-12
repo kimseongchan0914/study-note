@@ -32,10 +32,22 @@ sealed interface GateResult<out T> {
 }
 
 /**
+ * 게이트가 호출마다 쓰는 사용량 창구. 앱에서는 [AiUsageService](DB 의 하루 상한·모델 차단)가 구현한다.
+ * 평가셋 실행기(evalQuiz)는 DB 없이 메모리 구현을 넣어 같은 게이트(간격·백오프 재시도)를 쓴다.
+ */
+interface AiCallQuota {
+    /** 호출 1회 예약. 거절이면 호출하지 않는다. */
+    fun reserveCall(model: String): Reservation
+
+    /** 제공자 429(재시도 뒤에도): [model]을 막는다. */
+    fun blockModel(model: String)
+}
+
+/**
  * 모든 AI 호출이 지나는 문(ARCH §4 ④⑤). 작업 처리기([AiJobHandler])는 [AiClient]를 직접 부르지 않고 [call] 안에서 부른다.
  * 호출마다(형식 재시도·근거 재요청·백오프 재시도 포함):
  * 1. 직전 호출 후 AI_MIN_INTERVAL_MS 가 안 지났으면 남은 시간만큼 기다림
- * 2. [AiUsageService.reserveCall] — 거절이면 호출하지 않고 [GateResult.Rejected]
+ * 2. [AiCallQuota.reserveCall](앱: [AiUsageService.reserveCall]) — 거절이면 호출하지 않고 [GateResult.Rejected]
  * 3. 호출
  *
  * 429·503·타임아웃 백오프 재시도는 클라이언트가 아니라 여기서 한다(B5 결정: 재시도도 reserveCall 로 1회 센다).
@@ -51,7 +63,7 @@ sealed interface GateResult<out T> {
  */
 @Component
 class AiCallGate(
-    private val usage: AiUsageService,
+    private val usage: AiCallQuota,
     private val props: AiProperties,
     private val clock: Clock,
     private val sleeper: Sleeper,
