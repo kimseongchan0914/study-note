@@ -1,0 +1,226 @@
+{
+  "charCount": "본문(파일 내용 그대로)의 UTF-16 길이, 공백·줄바꿈 포함. 서버 QuizService.expectedQuestionCount와 같은 기준",
+  "questionRule": "chars < 800 이면 3, 아니면 5",
+  "notes": [
+    {
+      "id": "01",
+      "file": "01-git-reset-revert.md",
+      "title": "git reset vs git revert",
+      "group": "short",
+      "topic": "Git",
+      "chars": 584,
+      "expectedQuestions": 3,
+      "codeBlocks": 0,
+      "tableRows": 0
+    },
+    {
+      "id": "02",
+      "file": "02-http-status-codes.md",
+      "title": "HTTP 상태 코드 자주 쓰는 것만",
+      "group": "short",
+      "topic": "HTTP/네트워크",
+      "chars": 650,
+      "expectedQuestions": 3,
+      "codeBlocks": 0,
+      "tableRows": 0
+    },
+    {
+      "id": "03",
+      "file": "03-kotlin-null-safety.md",
+      "title": "Kotlin 널 안전성",
+      "group": "short",
+      "topic": "Kotlin",
+      "chars": 672,
+      "expectedQuestions": 3,
+      "codeBlocks": 1,
+      "tableRows": 0
+    },
+    {
+      "id": "04",
+      "file": "04-postgres-text-types.md",
+      "title": "PostgreSQL 문자열 타입: char, varchar, text",
+      "group": "short",
+      "topic": "PostgreSQL",
+      "chars": 620,
+      "expectedQuestions": 3,
+      "codeBlocks": 0,
+      "tableRows": 6
+    },
+    {
+      "id": "05",
+      "file": "05-spring-ioc-di.md",
+      "title": "Spring IoC와 DI",
+      "group": "normal",
+      "topic": "Spring",
+      "chars": 1338,
+      "expectedQuestions": 5,
+      "codeBlocks": 0,
+      "tableRows": 0
+    },
+    {
+      "id": "06",
+      "file": "06-spring-bean-scope.md",
+      "title": "스프링 빈 스코프",
+      "group": "normal",
+      "topic": "Spring",
+      "chars": 1133,
+      "expectedQuestions": 5,
+      "codeBlocks": 0,
+      "tableRows": 0
+    },
+    {
+      "id": "07",
+      "file": "07-jpa-persistence-context.md",
+      "title": "JPA 영속성 컨텍스트",
+      "group": "normal",
+      "topic": "JPA",
+      "chars": 1393,
+      "expectedQuestions": 5,
+      "codeBlocks": 0,
+      "tableRows": 0
+    },
+    {
+      "id": "08",
+      "file": "08-jpa-fetch-type.md",
+      "title": "JPA 지연 로딩 vs 즉시 로딩",
+      "group": "normal",
+      "topic": "JPA",
+      "chars": 1137,
+      "expectedQuestions": 5,
+      "codeBlocks": 0,
+      "tableRows": 6
+    },
+    {
+      "id": "09",
+      "file": "09-postgres-index.md",
+      "title": "PostgreSQL 인덱스 기초",
+      "group": "normal",
+      "topic": "PostgreSQL",
+      "chars": 1345,
+      "expectedQuestions": 5,
+      "codeBlocks": 2,
+      "tableRows": 0
+    },
+    {
+      "id": "10",
+      "file": "10-postgres-isolation.md",
+      "title": "트랜잭션 격리 수준 (PostgreSQL 기준)",
+      "group": "normal",
+      "topic": "PostgreSQL",
+      "chars": 1602,
+      "expectedQuestions": 5,
+      "codeBlocks": 1,
+      "tableRows": 6
+    },
+    {
+      "id": "11",
+      "file": "11-kotlin-data-class.md",
+      "title": "Kotlin data class",
+      "group": "normal",
+      "topic": "Kotlin",
+      "chars": 1379,
+      "expectedQuestions": 5,
+      "codeBlocks": 2,
+      "tableRows": 0
+    },
+    {
+      "id": "12",
+      "file": "12-http-methods-idempotent.md",
+      "title": "HTTP 메서드와 안전·멱등",
+      "group": "normal",
+      "topic": "HTTP/네트워크",
+      "chars": 1159,
+      "expectedQuestions": 5,
+      "codeBlocks": 0,
+      "tableRows": 9
+    },
+    {
+      "id": "13",
+      "file": "13-tcp-udp-handshake.md",
+      "title": "TCP 연결과 UDP",
+      "group": "normal",
+      "topic": "HTTP/네트워크",
+      "chars": 1137,
+      "expectedQuestions": 5,
+      "codeBlocks": 0,
+      "tableRows": 6
+    },
+    {
+      "id": "14",
+      "file": "14-git-merge-rebase.md",
+      "title": "git merge vs rebase",
+      "group": "normal",
+      "topic": "Git",
+      "chars": 1325,
+      "expectedQuestions": 5,
+      "codeBlocks": 2,
+      "tableRows": 0
+    },
+    {
+      "id": "15",
+      "file": "15-spring-transactional.md",
+      "title": "@Transactional 제대로 알기",
+      "group": "long",
+      "topic": "Spring",
+      "chars": 3712,
+      "expectedQuestions": 5,
+      "codeBlocks": 3,
+      "tableRows": 14
+    },
+    {
+      "id": "16",
+      "file": "16-jpa-n-plus-one.md",
+      "title": "JPA N+1 문제와 해결법",
+      "group": "long",
+      "topic": "JPA",
+      "chars": 3410,
+      "expectedQuestions": 5,
+      "codeBlocks": 6,
+      "tableRows": 7
+    },
+    {
+      "id": "17",
+      "file": "17-postgres-explain.md",
+      "title": "PostgreSQL EXPLAIN으로 쿼리 계획 읽기",
+      "group": "long",
+      "topic": "PostgreSQL",
+      "chars": 3329,
+      "expectedQuestions": 5,
+      "codeBlocks": 7,
+      "tableRows": 16
+    },
+    {
+      "id": "18",
+      "file": "18-kotlin-scope-functions.md",
+      "title": "Kotlin 스코프 함수 let, run, with, apply, also",
+      "group": "long",
+      "topic": "Kotlin",
+      "chars": 2627,
+      "expectedQuestions": 5,
+      "codeBlocks": 6,
+      "tableRows": 14
+    },
+    {
+      "id": "19",
+      "file": "19-cookie-session-cors.md",
+      "title": "쿠키, 세션, CORS 한 번에 정리",
+      "group": "long",
+      "topic": "HTTP/네트워크",
+      "chars": 3737,
+      "expectedQuestions": 5,
+      "codeBlocks": 1,
+      "tableRows": 20
+    },
+    {
+      "id": "20",
+      "file": "20-spring-mvc-flow.md",
+      "title": "스프링 MVC 요청 처리 흐름",
+      "group": "long",
+      "topic": "Spring",
+      "chars": 5101,
+      "expectedQuestions": 5,
+      "codeBlocks": 5,
+      "tableRows": 13
+    }
+  ]
+}
