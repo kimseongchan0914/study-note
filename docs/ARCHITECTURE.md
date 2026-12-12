@@ -56,7 +56,7 @@ study-note/
 │     ├─ mocks/                  # MSW 핸들러(API.md 예시 응답)
 │     └─ main.tsx, router.tsx
 ├─ docs/                         # PRD, ARCHITECTURE, API, DESIGN, DEPLOY, RETRO
-├─ eval/                         # Iris 평가셋. .gitignore (공개 레포라 노트 원문 금지)
+├─ eval/                         # Iris 평가셋(가상 노트 20개·채점 기준). 실제 노트는 eval/private/(.gitignore)
 ├─ Dockerfile                    # 멀티 스테이지: node 빌드 → gradle 빌드 → JRE 실행
 └─ .github/workflows/            # Max
 ```
@@ -203,7 +203,7 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 | `AI_TIMEOUT_MS` | `25000` | |
 | `NOTE_BODY_MAX` | `20000` | 본문 최대 글자 수(UTF-16 길이) |
 
-레포에는 `.env.example`(값 없이 이름만)만 둔다. `.env`, `eval/`은 `.gitignore`.
+레포에는 `.env.example`(값 없이 이름만)만 둔다. `.env`, `eval/private/`(오너 실제 노트)은 `.gitignore`. `eval/notes/`는 가상 노트라 레포에 둔다(#20, Leo 결정).
 
 공개 이미지(GHCR)와 비밀
 - 비밀 값은 **런타임 환경변수로만**(Render 대시보드) 넣는다. Dockerfile의 `ARG`·`ENV`, 빌드 인자, `application*.yml`에 비밀 금지.
