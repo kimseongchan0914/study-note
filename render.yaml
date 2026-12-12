@@ -1,0 +1,46 @@
+# Render Blueprint (보조 경로). 주 경로는 docs/DEPLOY.md 의 "대시보드에서 직접 만들기".
+# 비용 0원: plan 은 free 만. 비밀 값은 sync: false 로 두고 값은 여기에 적지 않는다(Render 화면에서 오너가 입력).
+# 주의: sync: false 값은 Blueprint 가 서비스를 "처음 만들 때"만 입력받는다. 나중에 바꾸거나 더할 때는 서비스의 Environment 화면에서.
+services:
+  - type: web
+    name: study-note
+    runtime: docker            # 레포의 Dockerfile 로 Render 가 직접 빌드(GHCR 이미지·자격 증명 불필요)
+    plan: free                 # 0.1 CPU / 512MB. 다른 값으로 바꾸지 않는다(유료)
+    region: singapore          # 한국에서 가장 가까운 Render 리전. 만든 뒤에는 바꿀 수 없다. Neon 도 싱가포르(ap-southeast-1)로
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass   # main 에 들어온 커밋 중 GitHub CI 가 통과한 것만 자동 배포
+    healthCheckPath: /actuator/health/liveness   # DB 를 보지 않는 가벼운 확인(DEPLOY.md "헬스 체크")
+    envVars:
+      # --- 비밀: 값은 Render 화면에서만 ---
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: APP_OWNER_USERNAME
+        sync: false
+      - key: APP_OWNER_PASSWORD_HASH
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # --- 비밀 아님: 기본값 ---
+      - key: APP_COOKIE_SECURE
+        value: "true"
+      - key: AI_PROVIDER
+        value: gemini
+      - key: AI_DAILY_LIMIT
+        value: "20"
+      - key: AI_DAILY_REGEN_LIMIT
+        value: "5"
+      - key: AI_MIN_INTERVAL_MS
+        value: "4000"
+      - key: AI_TIMEOUT_MS
+        value: "25000"
+      - key: GEMINI_SUMMARY_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_QUIZ_MODEL
+        value: gemini-3.6-flash
+      # GEMINI_QUIZ_FALLBACK_MODEL 은 넣지 않는다(빈 값 = 끔). PORT 는 Render 가 넣는다.

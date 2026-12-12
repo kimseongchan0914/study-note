@@ -12,11 +12,12 @@ import org.springframework.http.ResponseEntity
 /**
  * 브라우저처럼 쿠키를 들고 다니는 테스트 클라이언트.
  * GET 외 요청에는 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 그대로 붙인다(프론트와 같은 방식, [csrf]=false 면 생략).
- * [forwardedFor]가 있으면 X-Forwarded-For 헤더로 보낸다.
+ * [forwardedFor]가 있으면 X-Forwarded-For, [cfConnectingIp]가 있으면 CF-Connecting-IP 헤더로 보낸다.
  */
 class ApiClient(
     private val rest: TestRestTemplate,
     var forwardedFor: String? = null,
+    var cfConnectingIp: String? = null,
 ) {
     val cookies = linkedMapOf<String, String>()
 
@@ -42,6 +43,7 @@ class ApiClient(
         if (cookies.isNotEmpty()) headers.set(HttpHeaders.COOKIE, cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
         if (csrf && method != HttpMethod.GET) cookies[XSRF]?.let { headers.set("X-XSRF-TOKEN", it) }
         forwardedFor?.let { headers.set("X-Forwarded-For", it) }
+        cfConnectingIp?.let { headers.set("CF-Connecting-IP", it) }
         if (body != null && headers.contentType == null) headers.contentType = MediaType.APPLICATION_JSON
         val res = rest.exchange(path, method, HttpEntity(body, headers), String::class.java)
         lastSetCookies = res.headers[HttpHeaders.SET_COOKIE].orEmpty()
