@@ -20,6 +20,8 @@ dist/
 
 # 평가셋(노트 원문 금지, ARCH 8장)
 eval/
+# 평가 실행기(evalQuiz) 결과
+eval/out/
 
 # ide / os
 .idea/
