@@ -36,10 +36,10 @@ class AiUsageService(
     private val jdbc: NamedParameterJdbcTemplate,
     private val props: AiProperties,
     private val clock: Clock,
-) {
+) : AiCallQuota {
     /** 워커: 호출 1회를 센다. 모델이 막혀 있거나 오늘 calls 가 상한이면 거절(세지 않음). */
     @Transactional
-    fun reserveCall(model: String): Reservation {
+    override fun reserveCall(model: String): Reservation {
         val now = Instant.now(clock)
         if (isBlocked(model, now)) return Reservation.Rejected(LimitReason.PROVIDER, nextReset(now))
         if (props.dailyLimit <= 0) return Reservation.Rejected(LimitReason.DAILY, nextReset(now))
@@ -117,7 +117,7 @@ class AiUsageService(
 
     /** 제공자 429: [model]을 다음 태평양 자정까지 막는다. */
     @Transactional
-    fun blockModel(model: String) {
+    override fun blockModel(model: String) {
         val now = Instant.now(clock)
         jdbc.update(
             """
