@@ -86,6 +86,7 @@ class QuizEvalRunnerTest {
         val long = notes[0]
         assertThat(long["status"].asText()).isEqualTo("READY")
         assertThat(long["formatPassed"].asBoolean()).isTrue()
+        assertThat(long["formatFirstPassed"].asBoolean()).isFalse() // 처음 생성은 형식 실패
         assertThat(long["evidencePassed"].asInt()).isEqualTo(5)
         assertThat(long["formatRetries"].asInt()).isEqualTo(1)
         assertThat(long["evidenceRetries"].asInt()).isZero()
@@ -94,6 +95,7 @@ class QuizEvalRunnerTest {
 
         val short = notes[1]
         assertThat(short["status"].asText()).isEqualTo("READY")
+        assertThat(short["formatFirstPassed"].asBoolean()).isTrue() // 처음 생성이 형식은 통과(근거만 실패)
         assertThat(short["evidencePassed"].asInt()).isEqualTo(3)
         assertThat(short["evidenceRetries"].asInt()).isEqualTo(1)
         assertThat(short["firstEvidenceFailed"].asInt()).isEqualTo(1)
@@ -101,6 +103,8 @@ class QuizEvalRunnerTest {
 
         val summary = report["summary"]
         assertThat(summary["ready"].asInt()).isEqualTo(2)
+        assertThat(summary["formatPassed"].asInt()).isEqualTo(2)
+        assertThat(summary["formatFirstPassed"].asInt()).isEqualTo(1)
         assertThat(summary["expectedQuestions"].asInt()).isEqualTo(8)
         assertThat(summary["apiCalls"].asInt()).isEqualTo(5)
         assertThat(fake.calls).isEqualTo(5)
@@ -108,7 +112,7 @@ class QuizEvalRunnerTest {
         // 호출 간격: 첫 호출 뒤 모든 호출 전에 4초 이상(백오프는 5초) 기다렸다
         assertThat(sleeper.sleeps).hasSize(4).allMatch { it >= Duration.ofSeconds(4) }
 
-        assertThat(md).contains("# 퀴즈 평가 리포트", "| example-long.md |", "| example-short.md |", "## 문항 검토")
+        assertThat(md).contains("# 퀴즈 평가 리포트", "| example-long.md |", "| example-short.md |", "## 문항 검토", "| 형식 첫 통과 노트 / 노트 | 1 / 2 |")
     }
 
     @Test

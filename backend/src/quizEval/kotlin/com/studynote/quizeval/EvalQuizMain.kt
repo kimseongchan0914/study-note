@@ -93,7 +93,7 @@ object EvalQuiz {
         val report = runner.run(notes, options.outDir)
         val s = report.summary
         out.println(
-            "evalQuiz: READY ${s.ready}/${s.notes}, 근거 통과 문항 ${s.finalEvidencePassed}/${s.expectedQuestions}, 호출 ${s.apiCalls}회",
+            "evalQuiz: READY ${s.ready}/${s.notes}, 형식 첫 통과 ${s.formatFirstPassed}/${s.notes}, 근거 통과 문항 ${s.finalEvidencePassed}/${s.expectedQuestions}, 호출 ${s.apiCalls}회",
         )
         out.println("evalQuiz: 리포트 ${options.outDir.toAbsolutePath().normalize()}/${QuizEvalRunner.REPORT_MD} (·.json)")
         return 0

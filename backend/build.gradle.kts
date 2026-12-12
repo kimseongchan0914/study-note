@@ -20,7 +20,7 @@ repositories {
 }
 
 // ---- 평가셋 실행기(#20): 앱 jar·일반 빌드와 떨어진 sourceSet. ./gradlew evalQuiz 로만 돈다. ----
-// 디렉터리 이름에 eval 을 쓰지 않는다(.gitignore 의 eval/ 에 걸림).
+// 레포 루트 eval/ 은 평가셋 노트(eval/notes)·출력(eval/out, gitignore)을 두는 곳이라 소스는 backend/src/quizEval 에 둔다.
 val quizEval: SourceSet by sourceSets.creating
 configurations[quizEval.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 configurations[quizEval.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())

@@ -112,6 +112,7 @@ data class EvalReport(
     val notes: List<NoteResult>,
 ) {
     /**
+     * [formatFirstPassed]: 처음 생성(재시도 전)에서 형식 검증을 통과한 노트 수 — README 4장 "형식 첫 통과율"의 분자.
      * [expectedQuestions]: 노트별 기대 문항 수 합. [finalEvidencePassed]: 최종 결과에서 근거 검증을 통과한 문항 수 합.
      * [firstEvidenceChecked]·[firstEvidenceFailed]: 처음 생성(형식 통과한 경우)에서 근거를 본 문항 수와 그중 실패 수 —
      * 재요청 전 "노트와 맞지 않는 문항" 비율의 자동 근사치.
@@ -121,6 +122,7 @@ data class EvalReport(
         val ready: Int,
         val failed: Int,
         val formatPassed: Int,
+        val formatFirstPassed: Int,
         val expectedQuestions: Int,
         val finalEvidencePassed: Int,
         val firstEvidenceChecked: Int,
@@ -146,6 +148,7 @@ data class EvalReport(
                     ready = notes.count { it.status == "READY" },
                     failed = notes.count { it.status != "READY" },
                     formatPassed = notes.count { it.formatPassed },
+                    formatFirstPassed = notes.count { it.formatFirstPassed },
                     expectedQuestions = notes.sumOf { it.expectedQuestions },
                     finalEvidencePassed = notes.sumOf { it.evidencePassed },
                     firstEvidenceChecked = notes.sumOf { it.firstEvidenceChecked },
@@ -160,6 +163,7 @@ data class EvalReport(
 /**
  * 노트 하나의 결과.
  * - [formatPassed]: 최종 결과가 형식 검증을 통과했는가(근거까지 본 결과가 있는가).
+ * - [formatFirstPassed]: 처음 생성(재시도 전)이 형식 검증을 통과했는가.
  * - [evidencePassed]: 최종 결과에서 근거 검증을 통과한 문항 수(형식 실패면 0).
  * - [formatRetries]·[evidenceRetries]: 형식 재시도·근거 재요청 횟수(각 0 또는 1). [apiCalls]: 실제 호출 수(백오프 재시도 포함).
  * - [failReason]: API.md failReason. [failDetail]: 형식 실패 코드(QUESTION_COUNT:… 등)나 근거 실패 문항 번호.
@@ -172,6 +176,7 @@ data class NoteResult(
     val expectedQuestions: Int,
     val status: String,
     val formatPassed: Boolean,
+    val formatFirstPassed: Boolean,
     val evidencePassed: Int,
     val firstEvidenceChecked: Int,
     val firstEvidenceFailed: Int,
@@ -220,6 +225,7 @@ data class NoteResult(
                 expectedQuestions = QuizService.expectedQuestionCount(body),
                 status = if (r.questions != null) "READY" else "FAILED",
                 formatPassed = final is QuizValidation.Valid || final is QuizValidation.EvidenceInvalid,
+                formatFirstPassed = first is QuizValidation.Valid || first is QuizValidation.EvidenceInvalid,
                 evidencePassed =
                     when (final) {
                         is QuizValidation.Valid -> final.questions.size
