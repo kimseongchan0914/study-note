@@ -9,13 +9,14 @@
   → 서블릿 컨테이너(톰캣)
   → 필터 체인 (Filter)
   → DispatcherServlet
-      → HandlerMapping      : 어떤 컨트롤러 메서드가 처리할지 찾음
-      → HandlerAdapter      : 그 메서드를 실제로 호출
-          → 인터셉터 preHandle
-          → 컨트롤러 메서드 실행
-          → 인터셉터 postHandle
-      → (뷰 렌더링 또는 메시지 컨버터로 응답 본문 작성)
-      → 인터셉터 afterCompletion
+      1. HandlerMapping 으로 처리할 컨트롤러 메서드(핸들러)를 찾음
+      2. 인터셉터 preHandle
+      3. HandlerAdapter 로 컨트롤러 메서드 호출
+           - 컨트롤러 실행
+           - (@ResponseBody면) 반환값을 메시지 컨버터가 응답 본문에 씀
+      4. 인터셉터 postHandle
+      5. (뷰를 쓰면) ViewResolver로 뷰를 찾아 렌더링
+      6. 인터셉터 afterCompletion
   → 필터 체인 (돌아 나옴)
   → 클라이언트
 ```
@@ -105,10 +106,10 @@ class LoginCheckInterceptor : HandlerInterceptor {
     }
 }
 ```
-- `preHandle`: 컨트롤러 호출 **전**. `false`를 반환하면 그 뒤(컨트롤러, 다른 인터셉터)가 실행되지 않는다.
-- `postHandle`: 컨트롤러 호출 **후**, 뷰 렌더링 전. 컨트롤러에서 **예외가 나면 호출되지 않는다.**
+- `preHandle`: 핸들러를 찾은 뒤, HandlerAdapter가 컨트롤러를 호출하기 **전**. DispatcherServlet이 부른다. `false`를 반환하면 그 뒤(컨트롤러, 다른 인터셉터)가 실행되지 않는다.
+- `postHandle`: 컨트롤러 호출 **후**, 뷰 렌더링 전(`@ResponseBody`면 본문은 이미 써진 뒤). 컨트롤러에서 **예외가 나면 호출되지 않는다.**
 - `afterCompletion`: 요청 처리가 다 끝난 뒤 **예외가 나도 호출된다**(단, 그 인터셉터의 `preHandle`이 `true`를 반환했을 때만). 리소스 정리, 실행 시간 로그에 좋음.
-- 참고: `@ResponseBody` 응답은 컨트롤러 메서드가 끝날 때 이미 본문이 써지기 때문에 `postHandle`에서 응답 본문을 바꿀 수 없다.
+- 참고: `@ResponseBody` 응답은 HandlerAdapter가 컨트롤러 반환값을 처리하는 단계에서 메시지 컨버터가 이미 본문을 쓰기 때문에 `postHandle`에서 응답 본문을 바꿀 수 없다.
 
 등록:
 ```kotlin
@@ -141,6 +142,6 @@ class GlobalExceptionHandler {
 - 필터에서 난 예외는 DispatcherServlet 밖이라 `@ExceptionHandler`로 못 잡는다.
 
 ### 요약
-1. 필터 → DispatcherServlet → HandlerMapping → HandlerAdapter → (preHandle) → 컨트롤러 → (postHandle) → 메시지 컨버터 → (afterCompletion)
+1. 필터 → DispatcherServlet → HandlerMapping → preHandle → HandlerAdapter로 컨트롤러 실행 → (@ResponseBody면) 메시지 컨버터가 본문 작성 → postHandle → (뷰를 쓰면) 뷰 렌더링 → afterCompletion
 2. JSON 응답은 ViewResolver가 아니라 HttpMessageConverter가 만든다.
 3. 인증·보안은 필터(시큐리티), 컨트롤러 단위 공통 처리는 인터셉터.

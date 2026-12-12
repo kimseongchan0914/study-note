@@ -48,7 +48,7 @@ class OrderService(private val orderRepository: OrderRepository) {
 - 해결
   - 트랜잭션이 필요한 메서드를 **별도 빈(클래스)으로 분리**해서 주입받아 호출 (제일 깔끔)
   - 또는 바깥 메서드(`placeAll`)에 `@Transactional`을 붙이기
-- 같은 이유로, 기본 프록시 방식에서는 `private` 메서드에 붙인 `@Transactional`도 동작하지 않는다. 그리고 Kotlin 클래스는 기본이 final이라 프록시(CGLIB 상속)를 만들 수 없는데, 스프링 부트 Kotlin 프로젝트는 `kotlin-spring`(all-open) 플러그인이 `@Component`, `@Transactional` 등이 붙은 클래스를 자동으로 open 해 줘서 괜찮다.
+- 같은 이유로, 기본 프록시 방식에서는 `private` 메서드에 붙인 `@Transactional`도 동작하지 않는다. 스프링 5까지는 `public` 메서드에만 적용됐고, 스프링 6(부트 3)부터는 클래스 기반(CGLIB) 프록시라면 `protected`, package-private 메서드에도 적용된다. 그리고 Kotlin 클래스는 기본이 final이라 프록시(CGLIB 상속)를 만들 수 없는데, 스프링 부트 Kotlin 프로젝트는 `kotlin-spring`(all-open) 플러그인이 `@Component`, `@Transactional` 등이 붙은 클래스를 자동으로 open 해 줘서 괜찮다.
 
 ### 3. 롤백 규칙 (제일 많이 틀림)
 
@@ -105,7 +105,7 @@ fun findOrders(userId: Long): List<OrderResponse> = ...
 
 ### 체크리스트
 - [ ] 같은 클래스 안에서 호출하고 있지 않나?
-- [ ] public 메서드인가?
+- [ ] private 메서드는 아닌가?
 - [ ] 던지는 예외가 체크 예외는 아닌가? (그럼 rollbackFor)
 - [ ] 예외를 catch로 삼키고 있지 않나?
 - [ ] 안쪽 메서드 실패를 바깥에서 잡고 있다면 REQUIRES_NEW가 필요한가?

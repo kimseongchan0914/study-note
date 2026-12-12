@@ -162,7 +162,7 @@
       "title": "@Transactional 제대로 알기",
       "group": "long",
       "topic": "Spring",
-      "chars": 3712,
+      "chars": 3822,
       "expectedQuestions": 5,
       "codeBlocks": 3,
       "tableRows": 14
@@ -217,7 +217,7 @@
       "title": "스프링 MVC 요청 처리 흐름",
       "group": "long",
       "topic": "Spring",
-      "chars": 5101,
+      "chars": 5291,
       "expectedQuestions": 5,
       "codeBlocks": 5,
       "tableRows": 13

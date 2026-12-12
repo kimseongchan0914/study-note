@@ -20,6 +20,8 @@ dist/
 
 # 평가셋: eval/notes는 가상 노트라 레포에 둔다. 오너 실제 노트는 eval/private/에만(ARCH 8장)
 eval/private/
+# 평가 실행기 출력(실호출 결과에 노트 원문이 들어갈 수 있음)
+eval/out/
 
 # ide / os
 .idea/
