@@ -8,7 +8,7 @@ import type {
   QuizQuestion,
   SummaryStatus,
 } from '../api/types'
-import { getScenario } from './scenario'
+import { getScenario, isQuizScenario, QUIZ_SCENARIOS, type Scenario } from './scenario'
 
 /** MSW 메모리 DB. 새로고침하면 시드로 돌아간다. */
 
@@ -53,6 +53,10 @@ interface DbState {
 }
 
 let state: DbState
+/** 퀴즈 카드 시나리오(quiz-*)를 이미 적용한 시나리오. 시나리오가 바뀌면 한 번 다시 적용한다. */
+let appliedScenario: Scenario | null = null
+/** 목 생성이 저절로 끝나지 않게 하는 시작 시각(settle 안 함) */
+const NEVER = Number.MAX_SAFE_INTEGER
 
 export function now(): number {
   return Date.now()
@@ -250,6 +254,7 @@ fun rename(id: Long, name: String) {
 준영속 엔티티를 다시 관리하려면 merge를 쓴다. merge는 새 영속 엔티티를 돌려주므로 반환값을 써야 한다. 긴 URL 예시: https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html#jpa.entity-persistence.saving-entities`
 
 export function resetDb(): void {
+  appliedScenario = null
   state = {
     notes: new Map(),
     quizzes: new Map(),
@@ -282,6 +287,37 @@ export function resetDb(): void {
 }
 
 resetDb()
+
+// ---- 퀴즈 카드 시나리오 ------------------------------------------------
+
+/**
+ * quiz-* 시나리오(DESIGN 3.4 9가지 조합)를 모든 노트에 적용한다. 시드 노트 4개 모두 같은 조합이 된다.
+ * - quiz 없음: 현재 퀴즈와 시도 기록을 지운다(한 번도 성공한 적 없는 노트와 같게)
+ * - 있음(오래됨): 퀴즈의 본문 해시를 바꿔 stale=true(다시 만들면 풀린다)
+ * - FAILED는 AI_INVALID_OUTPUT, LIMITED는 AI_LIMIT_REACHED. 막힘 여부는 usage()가 시나리오로 정한다.
+ */
+function syncScenario(): void {
+  const scenario = getScenario()
+  if (scenario === appliedScenario) return
+  appliedScenario = scenario
+  if (!isQuizScenario(scenario)) return
+  const { quiz, gen } = QUIZ_SCENARIOS[scenario]
+  for (const note of state.notes.values()) {
+    if (quiz === 'none') {
+      note.currentQuizId = null
+      for (const [aid, a] of state.attempts) if (a.noteId === note.id) state.attempts.delete(aid)
+    } else {
+      const current = note.currentQuizId ? state.quizzes.get(note.currentQuizId) : undefined
+      const q = current ?? createQuiz(note)
+      q.bodyHash = quiz === 'stale' ? 'old-body' : hash(note.body)
+    }
+    note.quizGen = {
+      status: gen,
+      failReason: gen === 'FAILED' ? 'AI_INVALID_OUTPUT' : gen === 'LIMITED' ? 'AI_LIMIT_REACHED' : null,
+      startedAt: gen === 'GENERATING' ? NEVER : 0,
+    }
+  }
+}
 
 // ---- 비동기 생성 흉내 ----------------------------------------------------
 
@@ -338,6 +374,7 @@ function lastAttemptOf(noteId: number): Attempt | null {
 }
 
 export function findNote(id: number): StoredNote | undefined {
+  syncScenario()
   const note = state.notes.get(id)
   if (note) settle(note)
   return note
@@ -371,6 +408,7 @@ export function toDetail(note: StoredNote, summaryRegenerated = false): NoteDeta
 }
 
 export function listNotes(tag: string | null): NoteListItem[] {
+  syncScenario()
   const key = tag?.toLowerCase()
   return [...state.notes.values()]
     .map((n) => (settle(n), n))
@@ -405,7 +443,8 @@ export function usage(): AiUsage {
   const daily = limited || used >= DAILY_LIMIT
   // 구글 429는 그 모델을 쓰는 기능만 막는다(API.md §7).
   const summaryBlocked = daily || scenario === 'summary-blocked'
-  const quizBlocked = daily || scenario === 'quiz-blocked'
+  const quizBlocked =
+    daily || scenario === 'quiz-blocked' || (isQuizScenario(scenario) && QUIZ_SCENARIOS[scenario].quizBlocked === true)
   return {
     used,
     limit: DAILY_LIMIT,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { isApiError } from '../api/client'
@@ -9,9 +9,12 @@ import { IconButton, TopBar } from '../components/layout/TopBar'
 import { Markdown } from '../components/markdown/LazyMarkdown'
 import { useDeleteNote } from '../components/notes/DeleteNoteDialog'
 import { NoteNotFound } from '../components/notes/NoteNotFound'
+import { QuizCard } from '../components/notes/QuizCard'
+import { SummaryCard } from '../components/notes/SummaryCard'
 import { Badge, Button, Skeleton, Toast } from '../components/ui'
 import { describeError } from '../lib/errors'
 import { parseNoteId } from '../lib/noteId'
+import { notePollInterval } from '../lib/summary'
 import { formatRelativeDate } from '../lib/time'
 import { useFlashToast } from '../lib/useFlashToast'
 
@@ -20,12 +23,16 @@ export { DELETE_DESCRIPTION, DELETED_TOAST } from '../components/notes/DeleteNot
 /**
  * 상세(DESIGN 3.4). 제목 → 태그·수정일 → 요약 카드 → 퀴즈 카드 → 본문(마크다운).
  * PC(1024px~)는 본문 720px 왼쪽, 요약·퀴즈 카드 320px 오른쪽 사이드.
- * 요약·퀴즈 카드는 자리만 둔다(#14 P5, #16 P6).
+ * 요약이 PENDING이거나 퀴즈가 GENERATING인 동안만 3초마다 상세를 다시 읽는다(폴링, DESIGN 3.4).
  */
 export function NoteDetailPage() {
   const id = parseNoteId(useParams().id)
   const navigate = useNavigate()
-  const note = useQuery({ ...queries.note(id ?? 0), enabled: id !== null })
+  const note = useQuery({
+    ...queries.note(id ?? 0),
+    enabled: id !== null,
+    refetchInterval: (query) => notePollInterval(query.state.data, query.state.status),
+  })
   const del = useDeleteNote(id)
   // 저장 후 넘어오면 "저장했어요" 등(작성/수정 화면이 넘긴 토스트)
   const { toast, closeToast } = useFlashToast()
@@ -72,7 +79,7 @@ export function NoteDetailPage() {
           </Page>
         )
       ) : (
-        <NoteView note={note.data} />
+        <NoteView note={note.data} dataUpdatedAt={note.dataUpdatedAt} />
       )}
 
       {del.dialog}
@@ -81,7 +88,7 @@ export function NoteDetailPage() {
   )
 }
 
-function NoteView({ note }: { note: NoteDetail }) {
+function NoteView({ note, dataUpdatedAt }: { note: NoteDetail; dataUpdatedAt: number }) {
   return (
     // 휴대폰: 제목·태그 → 카드 → 본문 한 열. PC: 왼쪽 열 제목·본문, 오른쪽 열 카드(위에 붙어 따라옴).
     <Page width="detail" className="pc:grid pc:grid-cols-[minmax(0,720px)_320px] pc:justify-center pc:gap-x-8">
@@ -107,26 +114,21 @@ function NoteView({ note }: { note: NoteDetail }) {
         aria-label="AI 요약과 퀴즈"
         className="mt-6 space-y-3 pc:sticky pc:top-[calc(56px+24px)] pc:col-start-2 pc:row-span-2 pc:row-start-1 pc:mt-0 pc:self-start"
       >
-        <CardSlot title="AI 요약" />
-        <CardSlot title="퀴즈" />
+        <SummaryCard note={note} dataUpdatedAt={dataUpdatedAt} />
+        <QuizCard note={note} dataUpdatedAt={dataUpdatedAt} />
       </aside>
 
       <article className="mt-6 min-w-0 pc:col-start-1 pc:row-start-2">
-        <Markdown>{note.body}</Markdown>
+        <NoteBody body={note.body} />
       </article>
     </Page>
   )
 }
 
-/** 요약(#14 P5)·퀴즈(#16 P6) 카드 자리. 자리와 크기만 잡아 둔다. */
-function CardSlot({ title }: { title: string }) {
-  return (
-    <section className="rounded-card border border-border p-4" aria-label={title}>
-      <h2 className="text-heading">{title}</h2>
-      <p className="mt-1 text-small text-text-muted">준비 중이에요.</p>
-    </section>
-  )
-}
+/** 본문 마크다운. 폴링으로 화면이 다시 그려져도 본문이 같으면 다시 파싱하지 않는다. */
+const NoteBody = memo(function NoteBody({ body }: { body: string }) {
+  return <Markdown>{body}</Markdown>
+})
 
 /** 상단 바 더보기(⋯) 메뉴: 지금은 삭제만 있다(DESIGN 3.4). */
 function MoreMenu({ onDelete }: { onDelete: () => void }) {

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AiUsage, NoteDetail, NoteListResponse, QuizView, TagListResponse } from '../api/types'
 import { GENERATION_MS } from './db'
 import { handlers, resetMockState } from './handlers'
-import { initScenario, parseScenario, SCENARIO_STORAGE_KEY, setScenario } from './scenario'
+import { initScenario, parseScenario, QUIZ_SCENARIOS, SCENARIO_STORAGE_KEY, setScenario, type QuizScenario } from './scenario'
 
 const server = setupServer(...handlers)
 const TOKEN = 'test-token'
@@ -321,6 +321,69 @@ describe('시나리오 스위치', () => {
     expect(initScenario('?mock=weird')).toBe('slow')
     expect(initScenario('?mock=default')).toBe('default')
     expect(localStorage.getItem(SCENARIO_STORAGE_KEY)).toBeNull()
+  })
+})
+
+describe('퀴즈 카드 시나리오(quiz-*, DESIGN 3.4 9가지 조합)', () => {
+  const cases: [QuizScenario, 'none' | 'fresh' | 'stale', string, boolean][] = [
+    ['quiz-new', 'none', 'IDLE', false],
+    ['quiz-generating', 'none', 'GENERATING', false],
+    ['quiz-failed', 'none', 'FAILED', false],
+    ['quiz-limited', 'none', 'LIMITED', true],
+    ['quiz-limited-open', 'none', 'LIMITED', false],
+    ['quiz-ready', 'fresh', 'IDLE', false],
+    ['quiz-stale', 'stale', 'IDLE', false],
+    ['quiz-regenerating', 'stale', 'GENERATING', false],
+    ['quiz-regen-failed', 'stale', 'FAILED', false],
+    ['quiz-regen-limited', 'fresh', 'LIMITED', true],
+    ['quiz-regen-limited-open', 'fresh', 'LIMITED', false],
+  ]
+
+  it('시나리오 목록이 표와 같고 ?mock=으로 켤 수 있다', () => {
+    expect(Object.keys(QUIZ_SCENARIOS).sort()).toEqual(cases.map((c) => c[0]).sort())
+    expect(parseScenario('quiz-regen-failed')).toBe('quiz-regen-failed')
+  })
+
+  it.each(cases)('%s: 모든 노트의 quiz=%s, quizGeneration=%s, quizBlocked=%s', async (scenario, quiz, gen, blocked) => {
+    setScenario(scenario)
+    for (const id of [1, 2, 3, 4]) {
+      const note: NoteDetail = await (await call('GET', `/notes/${id}`)).json()
+      expect(note.quizGeneration.status).toBe(gen)
+      expect(note.quizGeneration.failReason).toBe(gen === 'FAILED' ? 'AI_INVALID_OUTPUT' : gen === 'LIMITED' ? 'AI_LIMIT_REACHED' : null)
+      if (quiz === 'none') {
+        expect(note.quiz).toBeNull()
+        expect(note.lastAttempt).toBeNull()
+      } else {
+        expect(note.quiz?.stale).toBe(quiz === 'stale')
+      }
+      const view: QuizView = await (await call('GET', `/notes/${id}/quiz`)).json()
+      expect(view.quizGeneration.status).toBe(gen)
+      expect(view.quiz === null).toBe(quiz === 'none')
+    }
+    const usage: AiUsage = await (await call('GET', '/ai/usage')).json()
+    expect(usage.quizBlocked).toBe(blocked)
+    expect(usage.summaryBlocked).toBe(false)
+  })
+
+  it('GENERATING 시나리오는 시간이 지나도 끝나지 않는다(화면 고정)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    setScenario('quiz-generating')
+    await call('GET', '/notes/4')
+    vi.setSystemTime(Date.now() + GENERATION_MS * 10)
+    const note: NoteDetail = await (await call('GET', '/notes/4')).json()
+    expect(note.quizGeneration.status).toBe('GENERATING')
+  })
+
+  it('버튼을 누른 뒤 흐름은 평소처럼: quiz-stale에서 다시 만들면 끝난 뒤 새 퀴즈(stale=false)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    setScenario('quiz-stale')
+    const before: NoteDetail = await (await call('GET', '/notes/4')).json()
+    expect((await call('POST', '/notes/4/quiz', { regenerate: true })).status).toBe(202)
+    vi.setSystemTime(Date.now() + GENERATION_MS)
+    const after: NoteDetail = await (await call('GET', '/notes/4')).json()
+    expect(after.quizGeneration.status).toBe('IDLE')
+    expect(after.quiz?.id).not.toBe(before.quiz?.id)
+    expect(after.quiz?.stale).toBe(false)
   })
 })
 
