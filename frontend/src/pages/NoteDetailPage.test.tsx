@@ -30,7 +30,7 @@ describe('상세 표시(DESIGN 3.4)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: TITLE_4 })).toBeInTheDocument()
     const tags = screen.getByRole('list', { name: '태그' })
     expect(within(tags).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['JPA', 'Spring'])
-    expect(screen.getByText('어제')).toBeInTheDocument()
+    expect(within(screen.getByRole('heading', { level: 1, name: TITLE_4 }).parentElement!).getByText('어제')).toBeInTheDocument()
 
     const aside = screen.getByRole('complementary', { name: 'AI 요약과 퀴즈' })
     expect(within(aside).getByRole('heading', { name: 'AI 요약' })).toBeInTheDocument()
@@ -158,5 +158,23 @@ describe('삭제(확인 후)', () => {
     await user.click(within(dialog).getByRole('button', { name: '삭제' }))
     expect(await screen.findByText(DELETED_TOAST)).toBeInTheDocument()
     expect(currentPath(router)).toBe('/')
+  })
+})
+
+describe('최근 점수(lastAttempt, DESIGN 3.4)', () => {
+  it('퀴즈 카드에 "최근 4/5 · 어제", 누르면 그 결과 화면', async () => {
+    const { router } = renderApp('/notes/4')
+    const card = await screen.findByRole('region', { name: '퀴즈' })
+    const link = within(card).getByRole('link', { name: /최근 4\/5/ })
+    expect(link).toHaveTextContent('최근 4/5 · 어제')
+    expect(link).toHaveAttribute('href', '/notes/4/quiz/result/79')
+    await userEvent.click(link)
+    await waitFor(() => expect(currentPath(router)).toBe('/notes/4/quiz/result/79'))
+  })
+
+  it('시도가 없으면 최근 점수를 보이지 않는다', async () => {
+    renderApp('/notes/2')
+    const card = await screen.findByRole('region', { name: '퀴즈' })
+    expect(within(card).queryByRole('link', { name: /최근/ })).toBeNull()
   })
 })

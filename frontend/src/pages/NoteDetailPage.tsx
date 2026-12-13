@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { isApiError } from '../api/client'
@@ -8,6 +8,7 @@ import { Page } from '../components/layout/Page'
 import { IconButton, TopBar } from '../components/layout/TopBar'
 import { Markdown } from '../components/markdown/LazyMarkdown'
 import { useDeleteNote } from '../components/notes/DeleteNoteDialog'
+import { LastAttemptLink } from '../components/notes/LastAttemptLink'
 import { NoteNotFound } from '../components/notes/NoteNotFound'
 import { SummaryCard } from '../components/notes/SummaryCard'
 import { Badge, Button, Skeleton, Toast } from '../components/ui'
@@ -114,7 +115,9 @@ function NoteView({ note, dataUpdatedAt }: { note: NoteDetail; dataUpdatedAt: nu
         className="mt-6 space-y-3 pc:sticky pc:top-[calc(56px+24px)] pc:col-start-2 pc:row-span-2 pc:row-start-1 pc:mt-0 pc:self-start"
       >
         <SummaryCard note={note} dataUpdatedAt={dataUpdatedAt} />
-        <CardSlot title="퀴즈" />
+        <CardSlot title="퀴즈">
+          {note.lastAttempt && <LastAttemptLink noteId={note.id} attempt={note.lastAttempt} />}
+        </CardSlot>
       </aside>
 
       <article className="mt-6 min-w-0 pc:col-start-1 pc:row-start-2">
@@ -130,11 +133,12 @@ const NoteBody = memo(function NoteBody({ body }: { body: string }) {
 })
 
 /** 퀴즈(#16 P6) 카드 자리. 자리와 크기만 잡아 둔다. */
-function CardSlot({ title }: { title: string }) {
+function CardSlot({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <section className="rounded-card border border-border p-4" aria-label={title}>
       <h2 className="text-heading">{title}</h2>
       <p className="mt-1 text-small text-text-muted">준비 중이에요.</p>
+      {children}
     </section>
   )
 }
