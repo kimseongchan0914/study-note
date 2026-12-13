@@ -15,11 +15,10 @@ beforeEach(() => {
 })
 
 describe('라우트(DESIGN 2장) — 로그인 상태', () => {
-  it.each([
-    ['/notes/3/quiz', '퀴즈 풀이'],
-  ])('%s → %s', async (path, heading) => {
-    renderApp(path)
-    expect(await screen.findByRole('heading', { name: heading, level: 2 })).toBeInTheDocument()
+  it('/notes/3/quiz → 퀴즈 풀이(1 / 3)', async () => {
+    renderApp('/notes/3/quiz')
+    expect(await screen.findByRole('heading', { name: '1 / 3', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup')).toBeInTheDocument()
   })
 
   it('/notes/3/quiz/result/78 → 결과(점수)', async () => {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { QuizView } from '../api/types'
 import {
   isQuizUnblocked,
+  quizPlayGeneratingText,
+  quizPollInterval,
   quizGeneratingText,
   quizLimitText,
   quizRegeneratingText,
@@ -45,5 +48,24 @@ describe('퀴즈 한도 풀림 판단', () => {
   it('quizBlocked true라도 resetAt이 지났으면 풀림, 아직이면 막힘', () => {
     expect(isQuizUnblocked({ quizBlocked: true, resetAt: past })).toBe(true)
     expect(isQuizUnblocked({ quizBlocked: true, resetAt: future })).toBe(false)
+  })
+})
+
+describe('퀴즈 화면 폴링(API.md §6)', () => {
+  const view = (status: QuizView['quizGeneration']['status']): QuizView => ({
+    noteId: 1,
+    quiz: null,
+    quizGeneration: { status, failReason: null, expectedQuestionCount: 3 },
+  })
+  it('GENERATING이면 3초, 아니면 false', () => {
+    expect(quizPollInterval(view('GENERATING'))).toBe(3000)
+    for (const s of ['IDLE', 'FAILED', 'LIMITED'] as const) expect(quizPollInterval(view(s))).toBe(false)
+  })
+  it('데이터가 없거나 요청이 실패하면 false', () => {
+    expect(quizPollInterval(undefined)).toBe(false)
+    expect(quizPollInterval(view('GENERATING'), 'error')).toBe(false)
+  })
+  it('생성 중 문구', () => {
+    expect(quizPlayGeneratingText(3)).toBe('3문항을 만들고 있어요')
   })
 })

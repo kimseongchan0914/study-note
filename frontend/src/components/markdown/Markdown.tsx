@@ -105,10 +105,37 @@ const components: Components = {
 interface MarkdownProps {
   children: string
   className?: string
+  /** 인라인 요소만 그린다(퀴즈 보기, DESIGN 8장). 블록(제목·목록·코드 블록 등)은 벗겨 글자만 남기고 span으로 감싼다. */
+  inline?: boolean
+}
+
+/** 인라인 모드에서 허용하는 요소. 문단(p)은 span으로 바꿔 그린다. */
+const INLINE_ELEMENTS = ['p', 'code', 'strong', 'em', 'del', 'a', 'br']
+const inlineComponents: Components = {
+  ...components,
+  p: ({ node, ...props }) => {
+    void node
+    return <span {...props} />
+  },
 }
 
 /** 노트 본문·요약 등 사용자가 쓴 마크다운을 안전하게 보여 준다(DESIGN 8장). */
-export function Markdown({ children, className }: MarkdownProps) {
+export function Markdown({ children, className, inline }: MarkdownProps) {
+  if (inline) {
+    return (
+      <span className={cn('md md-inline', className)}>
+        <Markdown_
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          components={inlineComponents}
+          allowedElements={INLINE_ELEMENTS}
+          unwrapDisallowed
+        >
+          {children}
+        </Markdown_>
+      </span>
+    )
+  }
   return (
     <div className={cn('md', className)}>
       <Markdown_ remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
