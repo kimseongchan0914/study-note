@@ -6,7 +6,9 @@ import {
   api,
   handleUnauthenticated,
   beginLogout,
+  beginSessionCheck,
   endLogout,
+  logoutRequestSettled,
   readCsrfToken,
   redirectToLogin,
   setUnauthenticatedHandler,
@@ -252,6 +254,28 @@ describe('401 리다이렉트', () => {
     remove()
 
     endLogout()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
+  })
+
+  it('로그인 확인 200(beginSessionCheck)은 서버 로그아웃 요청이 끝난 뒤 시작된 것만 플래그를 푼다', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    fetchMock.mockImplementation(async () => unauth())
+    beginLogout()
+    const startedDuringLogout = beginSessionCheck() // 로그아웃 전 세션의 응답일 수 있다
+    logoutRequestSettled()
+    startedDuringLogout()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).not.toHaveBeenCalled()
+
+    const startedAfter = beginSessionCheck()
+    beginLogout() // 그 사이 새 로그아웃이 시작되면 이전 확인은 무효
+    logoutRequestSettled()
+    startedAfter()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).not.toHaveBeenCalled()
+
+    beginSessionCheck()() // 로그아웃 요청이 끝난 뒤 시작된 확인이 200
     await rejection(api.get('/notes/1'))
     expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
   })

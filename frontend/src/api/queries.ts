@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query'
-import { api, apiRequest, isApiError } from './client'
+import { api, apiRequest, beginSessionCheck, isApiError } from './client'
 import type {
   AiUsage,
   Attempt,
@@ -37,11 +37,19 @@ function toQuery(params: NoteListParams): string {
 }
 
 export const queries = {
-  /** 로그인 확인 + CSRF 쿠키 받기(API.md §2). 401이어도 client가 리다이렉트하지 않는다(RequireAuth가 처리). */
+  /**
+   * 로그인 확인 + CSRF 쿠키 받기(API.md §2). 401이어도 client가 리다이렉트하지 않는다(RequireAuth가 처리).
+   * 200이면 세션이 살아 있으므로 로그아웃 중 플래그를 푼다(로그아웃 POST 실패 뒤 앱으로 돌아온 경우, #21).
+   */
   me: () =>
     queryOptions({
       queryKey: queryKeys.me,
-      queryFn: ({ signal }) => apiRequest<Me>('/auth/me', { signal, redirectOnUnauthenticated: false }),
+      queryFn: async ({ signal }) => {
+        const confirmed = beginSessionCheck()
+        const me = await apiRequest<Me>('/auth/me', { signal, redirectOnUnauthenticated: false })
+        confirmed()
+        return me
+      },
     }),
   notes: (params: NoteListParams = {}) =>
     queryOptions({
