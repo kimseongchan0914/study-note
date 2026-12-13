@@ -34,6 +34,20 @@ describe('Chip', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Spring 태그 삭제' }))
     expect(onRemove).toHaveBeenCalledOnce()
   })
+  it('보이는 칩은 32px, 필터 칩과 ×는 누르는 영역을 44px로 넓힌다(DESIGN 5장 터치 최소)', () => {
+    render(
+      <>
+        <Chip label="JPA" />
+        <InputChip label="Spring" onRemove={() => {}} />
+      </>,
+    )
+    for (const btn of [screen.getByRole('button', { name: 'JPA' }), screen.getByRole('button', { name: 'Spring 태그 삭제' })]) {
+      expect(btn.className).toContain('h-8')
+      expect(btn.className).toContain('relative')
+      expect(btn.className).toContain('before:h-touch')
+      expect(btn.className).toContain('before:min-w-touch')
+    }
+  })
 })
 
 describe('Skeleton', () => {

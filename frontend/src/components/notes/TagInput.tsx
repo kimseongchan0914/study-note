@@ -89,8 +89,14 @@ export function TagInput({ tags, onTagsChange, draft, onDraftChange, known, erro
       </label>
       <div className="relative">
         <div
+          // 상자 빈 곳(여백·칩 사이)을 눌러도 입력 칸으로: 보이는 입력 칸(32px)보다 넓은 48px 상자 전체가 누르는 영역(#21 P8)
+          onMouseDown={(e) => {
+            if (e.target !== e.currentTarget) return
+            e.preventDefault()
+            document.getElementById(inputId)?.focus()
+          }}
           className={cn(
-            'flex min-h-tap flex-wrap items-center gap-1.5 rounded-control border border-border bg-bg px-2 py-1.5',
+            'flex min-h-tap cursor-text flex-wrap items-center gap-x-2 gap-y-3 rounded-control border border-border bg-bg px-2 py-1.5',
             'focus-within:border-primary focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2',
             error && 'border-danger focus-within:border-danger focus-within:ring-danger',
           )}
