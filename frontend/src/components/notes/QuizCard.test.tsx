@@ -237,6 +237,23 @@ describe('퀴즈 카드 버튼', () => {
     expect(bodies).toEqual([])
   })
 
+  it.each(['quiz-new', 'quiz-failed', 'quiz-limited-open'] as const)(
+    'quiz가 없으면(%s) 어떤 버튼도 퀴즈 화면으로 가지 않는다(만들기 요청만)',
+    async (scenario) => {
+      const user = userEvent.setup()
+      const bodies = capturePosts()
+      const { router } = renderWith(scenario)
+      const card = await quizCard()
+      const buttons = await within(card).findAllByRole('button')
+      expect(buttons).toHaveLength(1)
+      expect(within(card).queryByRole('button', { name: /다시 풀기|지금 퀴즈 풀기|그대로 풀기/ })).toBeNull()
+      await user.click(buttons[0])
+      expect(await within(card).findByText('5문항을 만들고 있어요 (최대 30초)')).toBeInTheDocument()
+      expect(currentPath(router)).toBe(`/notes/${NOTE}`)
+      expect(bodies).toEqual([{ regenerate: false }])
+    },
+  )
+
   it('남은 횟수 0: 세는 버튼만 비활성 + "오늘 다시 만들기를 다 썼어요", "그대로 풀기"는 그대로', async () => {
     useUsage({ regenUsed: 5, regenLimit: 5 })
     renderWith('quiz-stale')
