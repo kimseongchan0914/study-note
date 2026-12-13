@@ -56,7 +56,7 @@ study-note/
 │     ├─ mocks/                  # MSW 핸들러(API.md 예시 응답)
 │     └─ main.tsx, router.tsx
 ├─ docs/                         # PRD, ARCHITECTURE, API, DESIGN, DEPLOY, RETRO
-├─ eval/                         # Iris 평가셋. .gitignore (공개 레포라 노트 원문 금지)
+├─ eval/                         # Iris 평가셋(가상 노트 20개·채점 기준). 실제 노트는 eval/private/(.gitignore)
 ├─ Dockerfile                    # 멀티 스테이지: node 빌드 → gradle 빌드 → JRE 실행
 └─ .github/workflows/            # Max
 ```
@@ -148,7 +148,7 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 - 로그인 시도 제한(두 겹, 둘 중 하나라도 걸리면 429 `TOO_MANY_ATTEMPTS`):
   - IP별: 연속 실패 5회 → 15분 차단.
   - **계정 전체(IP 무관)**: 최근 1시간 실패 20회 → 15분 잠금. IP를 위조해도 무차별 대입이 막힌다.
-  - 클라이언트 IP: `ClientIpResolver`가 `X-Forwarded-For`의 **맨 오른쪽 값**(Render 프록시가 덧붙인 값, 신뢰 프록시 1단)을 쓰고, 헤더가 없으면 `remoteAddr`. 맨 왼쪽 값은 클라이언트가 위조할 수 있으므로 쓰지 않는다. `server.forward-headers-strategy`는 `none`(Spring이 왼쪽 값을 쓰거나 헤더를 지우지 않게. 쿠키 Secure는 `APP_COOKIE_SECURE`로 정하므로 스킴 감지 불필요).
+  - 클라이언트 IP: `ClientIpResolver`가 ① `CF-Connecting-IP`(Render 앞단 Cloudflare가 채우는 실제 IP, 위조 시 Cloudflare가 403. IPv4/IPv6 모양이 아니면 무시) → ② 없으면 `X-Forwarded-For`의 **맨 오른쪽 값**(신뢰 프록시 1단 구성용) → ③ 없으면 `remoteAddr`. Render에서는 XFF 맨 오른쪽이 Render 내부 주소(10.x)라 ①이 필요하다(#19, DEPLOY.md §6). 맨 왼쪽 값은 클라이언트가 위조할 수 있으므로 쓰지 않는다. `server.forward-headers-strategy`는 `none`(Spring이 왼쪽 값을 쓰거나 헤더를 지우지 않게. 쿠키 Secure는 `APP_COOKIE_SECURE`로 정하므로 스킴 감지 불필요).
   - 카운터는 메모리에 있어 **서버 재시작(Render 잠듦 포함) 시 초기화**된다. 1인 앱의 위험으로 받아들이고, 비밀번호는 16자 이상 무작위로 쓰도록 DEPLOY.md에 적는다.
 - 세션 만료 정리: `spring.session.jdbc.cleanup-cron = "0 */10 * * * *"`(10분).
 - 세션 고정 방지: 로그인 시 세션 ID 교체(Spring Security 기본).
@@ -187,7 +187,8 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/studynote?sslmode=require` | 비밀. Neon **직접 연결** 주소(풀러 주소를 쓸 땐 `&prepareThreshold=0` 필요) |
 | `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `4` | Neon 무료 연결 수 고려(3~5) |
 | `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` | `30000` | Neon이 잠들었다 깨는 시간 고려 |
-| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k` | Render 무료 512MB |
+| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1` | Render 무료 0.1 CPU/512MB. Dockerfile에 고정 |
+| `PORT` | Render가 넣음(기본 `10000`) / 로컬 `8080` | `server.port`가 따른다. 직접 넣지 않는다 |
 | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | — | 비밀 |
 | `APP_OWNER_USERNAME` | — | 로그인 아이디 |
 | `APP_OWNER_PASSWORD_HASH` | `$2a$10$...` | BCrypt 해시, 비밀 |
@@ -203,7 +204,7 @@ API 응답에서는 `answerIndex`·`explanation`·`evidence`를 빼고 준다(�
 | `AI_TIMEOUT_MS` | `25000` | |
 | `NOTE_BODY_MAX` | `20000` | 본문 최대 글자 수(UTF-16 길이) |
 
-레포에는 `.env.example`(값 없이 이름만)만 둔다. `.env`, `eval/`은 `.gitignore`.
+레포에는 `.env.example`(값 없이 이름만)만 둔다. `.env`, `eval/private/`(오너 실제 노트)은 `.gitignore`. `eval/notes/`는 가상 노트라 레포에 둔다(#20, Leo 결정).
 
 공개 이미지(GHCR)와 비밀
 - 비밀 값은 **런타임 환경변수로만**(Render 대시보드) 넣는다. Dockerfile의 `ARG`·`ENV`, 빌드 인자, `application*.yml`에 비밀 금지.
