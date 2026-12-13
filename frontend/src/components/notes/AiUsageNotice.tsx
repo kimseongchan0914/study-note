@@ -1,11 +1,7 @@
-import { useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { queries } from '../../api/queries'
 import { cn } from '../../lib/cn'
 import { limitBannerText, partialLimitText } from '../../lib/aiUsage'
+import { useAiUsage } from '../../lib/useAiUsage'
 import { Banner } from '../ui'
-
-const MAX_TIMER_MS = 24 * 60 * 60 * 1000
 
 /**
  * 목록 위 AI 한도 안내(GET /api/ai/usage, DESIGN v0.5). 사용량 숫자(used/limit)는 보이지 않는다.
@@ -15,17 +11,7 @@ const MAX_TIMER_MS = 24 * 60 * 60 * 1000
  * 막힌 채로 화면을 열어 두면 resetAt에 한 번 다시 읽는다.
  */
 export function AiUsageNotice({ className }: { className?: string }) {
-  const { data, refetch } = useQuery(queries.aiUsage())
-  const anyBlocked = !!data && (data.blocked || data.summaryBlocked || data.quizBlocked)
-  const resetAt = data?.resetAt
-
-  useEffect(() => {
-    if (!anyBlocked || !resetAt) return
-    const wait = new Date(resetAt).getTime() - Date.now()
-    if (!Number.isFinite(wait) || wait < 0 || wait > MAX_TIMER_MS) return
-    const t = window.setTimeout(() => void refetch(), wait + 1_000)
-    return () => window.clearTimeout(t)
-  }, [anyBlocked, resetAt, refetch])
+  const { data } = useAiUsage()
 
   if (!data) return null
 

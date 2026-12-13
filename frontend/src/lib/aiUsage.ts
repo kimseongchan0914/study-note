@@ -21,6 +21,14 @@ export function partialLimitText(u: AiUsage): string | null {
   const both = u.blocked || (u.summaryBlocked && u.quizBlocked)
   if (both) return null
   if (u.quizBlocked) return withResetTime('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요.', u.resetAt)
-  if (u.summaryBlocked) return withResetTime('오늘 요약에 쓸 AI 사용량을 다 썼어요.', u.resetAt)
+  if (u.summaryBlocked) return summaryLimitText(u.resetAt)
   return null
+}
+
+/**
+ * 요약만 보는 한도 문구: 목록의 "요약만 막힘" 줄, 상세 요약 카드 LIMITED, "다시 생성" 요청 시점 429(DAILY·PROVIDER).
+ * 시각을 모르면(usage를 못 읽음) 시각 부분만 뺀다.
+ */
+export function summaryLimitText(resetAt: string | null | undefined): string {
+  return withResetTime('오늘 요약에 쓸 AI 사용량을 다 썼어요.', resetAt)
 }
