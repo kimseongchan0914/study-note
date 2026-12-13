@@ -189,7 +189,7 @@
 - Render 앞단에는 Cloudflare가 있고, 요청은 `Cloudflare → Render 내부 프록시 → 앱` 순서로 온다. 이때 `X-Forwarded-For`는 **클라이언트가 보낸 값을 지우지 않고 뒤에 덧붙여** `<위조 가능 값>, <실제 IP>, <Cloudflare IP>, <10.x Render 내부 IP>` 모양이 된다(Render 커뮤니티·Render 직원 시연 레포 `johnbeynon/header-test` 관찰 기준, Render 공식 문서에는 이 헤더 설명이 없음).
 - 원래 코드는 `X-Forwarded-For`의 **맨 오른쪽 값**을 썼다. Render에서는 그 값이 Render 내부 주소(10.x)라 **모든 사람이 같은 IP로 묶여**, 공격자가 5번 틀리면 오너도 15분 막히는 문제가 있었다. → **고쳤다(#19)**.
 - 지금 규칙:
-  1. `CF-Connecting-IP`가 있으면 그 값(IP 한 개). Cloudflare가 실제 접속 IP로 채우고, 클라이언트가 이 헤더를 직접 넣으면 Cloudflare가 403(error 1000)으로 막아 앱까지 오지 않는다.
+  1. `CF-Connecting-IP`가 IPv4/IPv6 모양이면 그 값(IP 한 개). 호스트명이나 쉼표·포트·대괄호가 섞인 값이면 무시하고 2번으로. Cloudflare가 실제 접속 IP로 채우고, 클라이언트가 이 헤더를 직접 넣으면 Cloudflare가 403(error 1000)으로 막아 앱까지 오지 않는다.
   2. 없으면 `X-Forwarded-For` 맨 오른쪽 값(신뢰 프록시 1단 구성용, 로컬·다른 호스팅).
   3. 그것도 없으면 연결 주소(remoteAddr).
 - 이 규칙은 "앱에 오는 요청은 모두 Cloudflare를 거친다"(Render의 `onrender.com` 구성)를 전제로 한다. 다른 호스팅으로 옮기면 다시 확인한다.
