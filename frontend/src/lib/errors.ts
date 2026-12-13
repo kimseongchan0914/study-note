@@ -52,6 +52,21 @@ export function failReasonMessage(
   }
 }
 
+/** 퀴즈 제출 409 QUIZ_NOT_READY(READY가 아닌 퀴즈 id, API.md §6) */
+export const QUIZ_NOT_READY_MESSAGE = '이 퀴즈는 지금 제출할 수 없어요. 노트에서 퀴즈를 다시 열어 주세요.'
+/** 퀴즈 제출 400 VALIDATION(답 개수·범위, API.md §6) */
+export const ATTEMPT_INVALID_MESSAGE = '답을 다시 확인해 주세요. 모든 문항에 답을 골라야 제출할 수 있어요.'
+
+/**
+ * 퀴즈 제출(POST /api/quizzes/{quizId}/attempts) 실패 문구. 409·400은 퀴즈 전용 문구,
+ * 그 밖은 describeError(DESIGN 4장). 고른 답은 화면이 그대로 둔다.
+ */
+export function attemptErrorMessage(error: unknown): string {
+  if (isApiError(error) && error.code === 'QUIZ_NOT_READY') return QUIZ_NOT_READY_MESSAGE
+  if (isApiError(error) && error.code === 'VALIDATION') return ATTEMPT_INVALID_MESSAGE
+  return describeError(error).message ?? FALLBACK_MESSAGE
+}
+
 /** 어떤 오류든 화면 문구로 바꾼다. ApiError가 아니면 "그 밖" 문구. */
 export function describeError(error: unknown): ErrorDescription {
   if (!isApiError(error)) return { message: FALLBACK_MESSAGE, action: 'retry', fields: null }

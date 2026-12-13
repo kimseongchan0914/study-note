@@ -1,4 +1,4 @@
-import type { AiUsage } from '../api/types'
+import type { AiUsage, QuizView } from '../api/types'
 import { formatResetTime, isPast } from './time'
 
 /**
@@ -39,3 +39,28 @@ export function quizUnblockedText(hasQuiz: boolean): string {
 export function isQuizUnblocked(usage: Pick<AiUsage, 'quizBlocked' | 'resetAt'> | undefined): boolean {
   return !!usage && (!usage.quizBlocked || isPast(usage.resetAt))
 }
+
+/** 퀴즈 화면 폴링 간격(API.md §6: GENERATING 동안 3초) */
+export const QUIZ_POLL_MS = 3_000
+
+/**
+ * 퀴즈 화면 useQuery(['quiz', noteId])의 refetchInterval. quizGeneration GENERATING 동안만 3초.
+ * 데이터가 없거나 요청이 실패하면(status error, 예: 노트 삭제 404) 멈춘다.
+ */
+export function quizPollInterval(
+  view: QuizView | undefined,
+  status: 'pending' | 'error' | 'success' = 'success',
+): number | false {
+  if (!view || status === 'error') return false
+  return view.quizGeneration.status === 'GENERATING' ? QUIZ_POLL_MS : false
+}
+
+/** 퀴즈 화면 생성 중 문구(n = expectedQuestionCount) */
+export function quizPlayGeneratingText(n: number): string {
+  return `${n}문항을 만들고 있어요`
+}
+
+export const QUIZ_EMPTY_TEXT = '아직 풀 수 있는 퀴즈가 없어요'
+export const QUIZ_NEW_READY_TEXT = '새 퀴즈가 준비됐어요. 이 퀴즈를 제출한 뒤 결과 화면에서 풀 수 있어요.'
+export const QUIZ_LEAVE_TITLE = '푼 답이 저장되지 않아요. 나갈까요?'
+export const QUIZ_SESSION_EXPIRED_NOTICE = '로그인이 만료됐어요. 고른 답을 기억해 두고 다시 로그인해 주세요.'

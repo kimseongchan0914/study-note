@@ -184,3 +184,21 @@ describe('safeImageHref', () => {
     for (const bad of ['javascript:alert(1)', 'data:,x', 'ftp://a.b', '', null, undefined, 3]) expect(safeImageHref(bad)).toBeNull()
   })
 })
+
+describe('인라인 모드(퀴즈 보기, DESIGN 8장)', () => {
+  it('인라인 코드·강조는 그리고, 제목·목록·코드 블록은 벗겨 글자만 span 안에 남긴다', () => {
+    const { container } = render(<Markdown inline>{'# 제목\n\n- 항목 `code` **굵게**\n\n```js\nx\n```'}</Markdown>)
+    const root = container.firstElementChild as HTMLElement
+    expect(root.tagName).toBe('SPAN')
+    expect(root.querySelector('h1, ul, li, pre, p, div')).toBeNull()
+    expect(root.querySelector('code')).toHaveTextContent('code')
+    expect(root.querySelector('strong')).toHaveTextContent('굵게')
+    expect(root).toHaveTextContent('제목')
+  })
+
+  it('HTML은 그대로 지운다(sanitize 유지)', () => {
+    const { container } = render(<Markdown inline>{'<img src=x onerror="window.__xss=1"> 보기'}</Markdown>)
+    expect(container.querySelector('img')).toBeNull()
+    expect((window as unknown as { __xss?: unknown }).__xss).toBeUndefined()
+  })
+})

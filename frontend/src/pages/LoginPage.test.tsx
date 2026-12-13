@@ -67,7 +67,7 @@ describe('로그인 성공과 next 복귀', () => {
   it('성공하면 next 경로로 React Router 이동(전체 새로고침 없음)', async () => {
     const { user, router } = await openLogin('/login?next=%2Fnotes%2F3%2Fquiz%3Fa%3D1')
     await submit(user, MOCK_USERNAME, MOCK_PASSWORD)
-    await screen.findByRole('heading', { name: '퀴즈 풀이' })
+    await screen.findByRole('heading', { name: '1 / 3', level: 1 })
     expect(currentPath(router)).toBe('/notes/3/quiz?a=1')
     // window.location은 건드리지 않는다(메모리 라우터만 움직임)
     expect(window.location.pathname).toBe('/')
