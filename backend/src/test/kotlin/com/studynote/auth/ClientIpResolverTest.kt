@@ -35,4 +35,21 @@ class ClientIpResolverTest {
         assertThat(resolver.resolve(request("1.1.1.1, "))).isEqualTo("10.1.2.3")
         assertThat(resolver.resolve(request(""))).isEqualTo("10.1.2.3")
     }
+
+    @Test
+    fun `CF-Connecting-IP 가 있으면 X-Forwarded-For 보다 먼저 쓴다(Render 앞단 Cloudflare)`() {
+        // Render 실제 모양: <위조값>, <실제 IP>, <Cloudflare IP>, <10.x 내부 IP>
+        val req = request("192.0.2.44, 81.107.0.110, 172.71.1.2, 10.200.3.4").apply { addHeader("CF-Connecting-IP", " 81.107.0.110 ") }
+        assertThat(resolver.resolve(req)).isEqualTo("81.107.0.110")
+        val v6 = request().apply { addHeader("CF-Connecting-IP", "2001:db8::1") }
+        assertThat(resolver.resolve(v6)).isEqualTo("2001:db8::1")
+    }
+
+    @Test
+    fun `CF-Connecting-IP 가 비었거나 여러 값이면 무시하고 기존 규칙`() {
+        val blank = request("1.1.1.1, 6.6.6.6").apply { addHeader("CF-Connecting-IP", " ") }
+        assertThat(resolver.resolve(blank)).isEqualTo("6.6.6.6")
+        val multi = request().apply { addHeader("CF-Connecting-IP", "1.1.1.1, 2.2.2.2") }
+        assertThat(resolver.resolve(multi)).isEqualTo("10.1.2.3")
+    }
 }
