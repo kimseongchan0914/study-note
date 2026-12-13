@@ -10,9 +10,13 @@ export const NOTE_POLL_MS = 3_000
 /**
  * 상세 useQuery의 refetchInterval. 요약이 PENDING이거나 퀴즈가 GENERATING인 동안만 3초, 둘 다 끝나면 false(멈춤).
  * 아직 데이터가 없으면(첫 로딩·오류) 폴링하지 않는다.
+ * 폴링 중 요청이 실패하면(예: 다른 탭에서 지워 404) data에 이전 PENDING 값이 남아 있어도 멈춘다(status === 'error').
  */
-export function notePollInterval(note: NoteDetail | undefined): number | false {
-  if (!note) return false
+export function notePollInterval(
+  note: NoteDetail | undefined,
+  status: 'pending' | 'error' | 'success' = 'success',
+): number | false {
+  if (!note || status === 'error') return false
   return note.summary.status === 'PENDING' || note.quizGeneration.status === 'GENERATING' ? NOTE_POLL_MS : false
 }
 

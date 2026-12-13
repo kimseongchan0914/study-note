@@ -34,7 +34,7 @@ describe('상세 표시(DESIGN 3.4)', () => {
 
     const aside = screen.getByRole('complementary', { name: 'AI 요약과 퀴즈' })
     expect(within(aside).getByRole('heading', { name: 'AI 요약' })).toBeInTheDocument()
-    expect(within(aside).getByRole('heading', { name: '퀴즈' })).toBeInTheDocument()
+    expect(within(aside).getByRole('region', { name: '퀴즈' })).toBeInTheDocument()
 
     const article = screen.getByRole('article')
     // 마크다운 렌더러는 lazy 청크라 본문은 조금 뒤에 그려진다.
