@@ -294,8 +294,11 @@ describe('요청 시점 429·오류(DESIGN 4장)', () => {
     server.events.on('request:start', ({ request }) => {
       if (new URL(request.url).pathname === '/api/ai/usage') usageGets++
     })
-    renderWith('quiz-new')
+    const { queryClient } = renderWith('quiz-new')
     const card = await quizCard()
+    // 처음 usage 읽기가 끝난 뒤 누른다. 아직 진행 중이면(데이터 없음) React Query가 무효화 때 새 요청 대신
+    // 진행 중인 요청을 그대로 써서 요청 수가 1에 머문다(부하가 높을 때만 실패하던 원인, #21 P8).
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.aiUsage)).toBeDefined())
     await user.click(await within(card).findByRole('button', { name: '퀴즈 풀기' }))
     expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeEnabled()
