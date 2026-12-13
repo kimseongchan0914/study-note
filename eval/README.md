@@ -16,9 +16,9 @@ eval/
 
 - **노트는 모두 가상의 학습 노트다.** "고등학생 백엔드 개발자가 Notion에 정리한 공부 노트" 말투로 새로 썼다. 오너의 실제 노트, 개인 정보, 실존 인물 정보는 없고, 공개 자료 문장을 옮겨 오지 않았다.
 - PRD 기준은 "오너 실제 노트 20개"라서 이 평가셋은 그 대용이다. 출시 전에 오너가 실제 노트 몇 개로 같은 절차를 한 번 더 확인한다(실제 노트는 레포에 넣지 않고 로컬 `eval/private/`에 둔다. 이 경로는 `.gitignore`에 있다).
-- 실행기(노트를 넣고 Gemini로 퀴즈를 만들어 결과 CSV를 쓰는 코드)는 이 PR에 없다. **실행기는 Jay가 따로 만든다.**
-- **실제 Gemini 호출은 배포(#19) 뒤 오너 키로 한 번 돌린다.** 이 PR은 호출을 하지 않았고 비용은 0원이다.
-- **키는 레포·로그·채팅·PR·이슈에 두지 않는다.** 키는 `GEMINI_API_KEY` 환경변수로만 넣는다(docs/AI.md). 결과 CSV와 요약에도 키나 요청 헤더를 남기지 않는다.
+- 실행기는 `backend`의 `./gradlew evalQuiz`다(소스 `backend/src/quizEval`). `eval/notes/*.md`를 이름순으로 읽어 앱과 같은 퀴즈 생성 흐름(형식 재시도·근거 재요청)을 돌리고 `eval/out/report.md`·`report.json`을 쓴다. `-Plimit=N`으로 앞의 N개만, `-PnotesDir=…`·`-PoutDir=…`로 폴더를 바꿀 수 있다. 키가 없으면 안내 문구만 찍고 호출 없이 끝난다.
+- **실제 Gemini 호출은 배포(#19) 뒤 오너 키로 한 번 돌린다.** 평가셋·실행기 PR은 호출을 하지 않았고 비용은 0원이다.
+- **키는 레포·로그·채팅·PR·이슈에 두지 않는다.** 키는 `GEMINI_API_KEY` 환경변수로만 넣는다(docs/AI.md). 리포트와 요약에도 키나 요청 헤더를 남기지 않는다.
 
 ## 1. 노트 구성
 
@@ -36,7 +36,7 @@ eval/
 
 ## 2. 자동 검사 (키 필요, 실행기가 기록)
 
-노트마다 퀴즈를 1번 만들고 다음을 기록한다.
+노트마다 퀴즈를 1번 만들고 다음을 기록한다(실행기 리포트 항목은 5장).
 
 1. **형식 통과**: 첫 응답이 서버 검증을 통과했는지. 검증 내용은 `QuizValidator`와 같다.
    - 문항 수 = 기대 문항 수(800자 미만 3, 아니면 5)
@@ -76,10 +76,21 @@ eval/
 
 ## 5. 결과 기록
 
-- 파일: `eval/out/YYYY-MM-DD-<model>.csv` (실행기가 쓴다. `eval/out/`은 `.gitignore`에 있어 레포에 올라가지 않는다)
-- 열: `note_id, q_no, verdict, evidence_ok, retries, model, ms`
-  - `verdict`: `correct` / `not_in_note` / `wrong_answer` / `trivial`
-  - `evidence_ok`: `true` / `false`
+실행기(`./gradlew evalQuiz`)가 `eval/out/`에 두 파일을 쓴다. `eval/out/`은 `.gitignore`에 있어 레포에 올라가지 않는다. 다시 돌리면 덮어쓰므로 남길 결과는 로컬에서 다른 이름으로 옮겨 둔다.
+
+- `report.json`: 아래 항목 그대로
+  - 머리: `generatedAt`, `quizModel`, `fallbackModel`, `minIntervalMs`(호출 간격, 4초 이상)
+  - `summary`(전체)
+    - `notes`, `ready`, `failed`: 노트 수, 퀴즈가 만들어진(READY) 노트 수, 실패 노트 수
+    - `formatFirstPassed`: 처음 생성(재시도 전)에서 형식을 통과한 노트 수 → **형식 첫 통과율** = `formatFirstPassed / notes`
+    - `formatPassed`: 재시도까지 포함해 최종 형식을 통과한 노트 수
+    - `expectedQuestions`, `finalEvidencePassed`: 기대 문항 수 합, 최종 근거 통과 문항 수 → **근거 일치율** = `finalEvidencePassed / expectedQuestions`
+    - `firstEvidenceChecked`, `firstEvidenceFailed`, `firstEvidenceFailRate`: 처음 생성에서 근거를 본 문항 수, 그중 실패 수와 비율(재요청 전 자동 근사치)
+    - `apiCalls`: 실제 Gemini 호출 수(백오프 재시도 포함)
+  - `notes[]`(노트별): `file`, `bodyLength`, `expectedQuestions`, `status`(`READY`/`FAILED`), `formatFirstPassed`, `formatPassed`, `evidencePassed`, `firstEvidenceChecked`, `firstEvidenceFailed`, `formatRetries`, `evidenceRetries`, `apiCalls`, `fallbackUsed`, `failReason`, `failDetail`, `attempts[]`(단계별 `stage`·`result`·`detail`), `questions[]`(마지막으로 검증한 문항: `question`, `options`, `answerIndex`, `explanation`, `evidence`, `evidencePassed`)
+- `report.md`: 같은 내용을 사람이 읽게 정리한 것. 요약 표, 노트별 결과 표, 노트별 문항 검토 목록(정답·해설·근거·근거 통과 여부).
+- **short 3문항 규칙**: short 묶음 노트(`index.json`의 묶음)의 `expectedQuestions`가 3이고 `status`가 `READY`인지로 본다.
+- **사람 판정(3장)은 실행기가 하지 않는다.** `report.md`의 문항 검토 목록을 보고 노트 파일 이름과 문항 번호로 판정(맞음 / 노트에 없음 / 정답 틀림 / 사소함)을 따로 적는다. 판정 기록도 문항 원문을 담으므로 `eval/out/`에 둔다.
 - 레포에 남기는 것은 요약 한 줄(모델, 불합격 비율, 형식 첫 통과율, 근거 일치율, short 3문항 규칙)뿐이다. 이슈 #20이나 관련 PR에 적는다.
   - 예: `gemini-<모델명> · 불합격 5/92 (5.4%) · 형식 첫 통과 19/20 · 근거 일치 90/92 · short 3문항 4/4`
-- 결과 파일에도 키, 요청 헤더, 응답 원문 전체를 넣지 않는다. 문항 원문이 필요하면 노트 id와 문항 번호로 찾을 수 있게만 둔다.
+- 리포트에는 키와 요청 헤더가 들어가지 않는다. 생성 문항 원문은 들어가므로 리포트 파일을 레포·이슈·PR에 올리지 않는다.

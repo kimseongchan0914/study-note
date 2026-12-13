@@ -235,6 +235,17 @@ class AuthIntegrationTest : IntegrationTest() {
     }
 
     @Test
+    fun `Render 처럼 X-Forwarded-For 맨 오른쪽이 같은 내부 주소여도 CF-Connecting-IP 로 사람을 나눈다`() {
+        val attacker = ApiClient(rest, "x, 198.51.100.7, 172.71.0.1, 10.0.0.1", cfConnectingIp = "198.51.100.7")
+        repeat(5) { attacker.login(password = "wrong") }
+        assertError(attacker.login(), HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS")
+
+        // 같은 내부 주소(맨 오른쪽)로 들어와도 실제 IP 가 다른 오너는 막히지 않는다
+        val owner = ApiClient(rest, "203.0.113.77, 172.71.0.2, 10.0.0.1", cfConnectingIp = "203.0.113.77")
+        assertThat(owner.login().statusCode).isEqualTo(HttpStatus.OK)
+    }
+
+    @Test
     fun `계정 전체 - IP 를 바꿔 가며 20회 실패하면 모든 IP 가 15분 잠긴다`() {
         for (n in 1..5) {
             val c = client("192.0.2.$n")

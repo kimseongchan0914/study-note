@@ -38,6 +38,8 @@ app:
   cookie-secure: ${APP_COOKIE_SECURE:true}
 
 server:
+  # Render 는 PORT 환경변수(기본 10000)로 들을 포트를 준다. 로컬·Docker 기본은 8080.
+  port: ${PORT:8080}
   # X-Forwarded-For 는 ClientIpResolver 가 맨 오른쪽 값만 직접 읽는다. Spring 이 왼쪽 값을 쓰거나 헤더를 지우지 않게 끈다.
   forward-headers-strategy: none
   servlet:
@@ -67,6 +69,10 @@ management:
   endpoint:
     health:
       show-details: never
+      # /actuator/health/liveness: DB 를 보지 않는 가벼운 확인(Render 헬스 체크용, DEPLOY.md).
+      # /actuator/health 는 그대로 DB 포함(사람이 배포 직후 확인할 때).
+      probes:
+        enabled: true
 
 # 노트 본문 최대 길이(UTF-16 길이 = JS string.length, ARCH §8)
 note:
