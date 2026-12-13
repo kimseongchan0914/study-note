@@ -57,6 +57,15 @@ describe('한 문항씩 풀기(DESIGN 3.5)', () => {
     expect(next()).toHaveClass('h-tap')
   })
 
+  it('질문은 인라인 마크다운: 제목(h2) 안에 블록(div·h1 등)이 없고, "# 제목"은 글자만 남는다', async () => {
+    db.findQuiz(quizIdOf(NOTE))!.questions[0].question = '# 큰 제목\n\n`em.find()`가 하는 일은?'
+    await openQuiz()
+    const heading = await screen.findByRole('heading', { level: 2 })
+    await waitFor(() => expect(heading.querySelector('code')).toHaveTextContent('em.find()'))
+    expect(heading.querySelector('div, p, h1, h2, h3, ul, ol, pre')).toBeNull()
+    expect(heading).toHaveTextContent('큰 제목 em.find()가 하는 일은?')
+  })
+
   it('보기를 고르면 선택 표시 + 다음 활성, 다음·이전으로 이동해도 고른 답이 남는다', async () => {
     const { user } = await openQuiz()
     await user.click(radios()[2])
@@ -205,6 +214,27 @@ describe('풀 퀴즈가 없을 때', () => {
     renderApp(`/notes/${NOTE}/quiz`)
     expect(await screen.findByText('아직 풀 수 있는 퀴즈가 없어요')).toBeInTheDocument()
     expect(screen.getByText('AI가 노트에 맞는 결과를 만들지 못했어요.')).toBeInTheDocument()
+  })
+
+  it('FAILED + AI_CONFIG_ERROR면 다시 해도 같으므로 "퀴즈 만들기"를 숨긴다(상세 퀴즈 카드와 같게)', async () => {
+    server.use(
+      http.get(`/api/notes/${NOTE}/quiz`, () =>
+        Response.json({
+          noteId: NOTE,
+          quiz: null,
+          quizGeneration: { status: 'FAILED', failReason: 'AI_CONFIG_ERROR', expectedQuestionCount: 5 },
+        }),
+      ),
+    )
+    renderApp(`/notes/${NOTE}/quiz`)
+    expect(await screen.findByText('아직 풀 수 있는 퀴즈가 없어요')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '퀴즈 만들기' })).toBeNull()
+  })
+
+  it('FAILED라도 다른 이유면 "퀴즈 만들기"는 그대로', async () => {
+    setScenario('quiz-failed')
+    renderApp(`/notes/${NOTE}/quiz`)
+    expect(await screen.findByRole('button', { name: '퀴즈 만들기' })).toBeInTheDocument()
   })
 
   it('"퀴즈 만들기" 429 DAILY: v0.5 문구, 화면은 그대로', async () => {
