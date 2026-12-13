@@ -63,7 +63,7 @@ class ClientIpResolverTest {
     }
 
     @Test
-    fun `CF-Connecting-IP 정상 IPv6(축약형 포함)는 그대로 쓴다`() {
+    fun `CF-Connecting-IP 정상 IPv6(축약형 포함)는 소문자로 쓴다`() {
         listOf(
             "2001:0db8:85a3:0000:0000:8a2e:0370:7334",
             "2001:db8::1",
@@ -74,8 +74,43 @@ class ClientIpResolverTest {
             "::ffff:192.0.2.128",
             "64:ff9b::192.0.2.33",
         ).forEach {
-            assertThat(resolver.resolve(withCf(it))).`as`(it).isEqualTo(it)
+            assertThat(resolver.resolve(withCf(it))).`as`(it).isEqualTo(it.lowercase())
         }
+    }
+
+    @Test
+    fun `CF-Connecting-IP 대문자 IPv6 는 소문자로`() {
+        assertThat(resolver.resolve(withCf(" 2001:DB8::ABCD "))).isEqualTo("2001:db8::abcd")
+    }
+
+    @Test
+    fun `X-Forwarded-For 맨 오른쪽 대문자 IPv6 는 소문자로`() {
+        assertThat(resolver.resolve(request("1.1.1.1, 2001:DB8::1"))).isEqualTo("2001:db8::1")
+    }
+
+    @Test
+    fun `remoteAddr 대문자 IPv6 는 소문자로`() {
+        val req = MockHttpServletRequest().apply { remoteAddr = "FE80:0:0:0:0:0:0:1" }
+        assertThat(resolver.resolve(req)).isEqualTo("fe80:0:0:0:0:0:0:1")
+    }
+
+    @Test
+    fun `대소문자만 다른 같은 IPv6 는 출처와 상관없이 같은 키`() {
+        val keys =
+            listOf(
+                resolver.resolve(withCf("2001:DB8::Ab1")),
+                resolver.resolve(withCf("2001:db8::aB1")),
+                resolver.resolve(request("2001:Db8::AB1")),
+                resolver.resolve(MockHttpServletRequest().apply { remoteAddr = "2001:DB8::ab1" }),
+            )
+        assertThat(keys).containsOnly("2001:db8::ab1")
+    }
+
+    @Test
+    fun `IPv4 는 소문자 정규화로 바뀌지 않는다`() {
+        assertThat(resolver.resolve(withCf("203.0.113.9"))).isEqualTo("203.0.113.9")
+        assertThat(resolver.resolve(request("203.0.113.9"))).isEqualTo("203.0.113.9")
+        assertThat(resolver.resolve(MockHttpServletRequest().apply { remoteAddr = "203.0.113.9" })).isEqualTo("203.0.113.9")
     }
 
     @Test

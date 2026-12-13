@@ -2,6 +2,7 @@ package com.studynote.auth
 
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.stereotype.Component
+import java.util.Locale
 
 /**
  * 로그인 시도 제한에 쓸 클라이언트 IP(ARCH 5장, DEPLOY.md "프록시 뒤 클라이언트 IP").
@@ -14,11 +15,16 @@ import org.springframework.stereotype.Component
  *    맨 오른쪽이 Render 내부 주소라 모든 사람이 같은 키가 된다. 그래서 1번을 먼저 본다.
  * 3. 둘 다 없으면 remoteAddr.
  *
+ * 어느 출처든 돌려주는 값은 소문자로 맞춘다(Locale.ROOT). IPv6 는 대소문자만 다른 같은 주소(2001:DB8::1, 2001:db8::1)가
+ * 다른 키로 잡히지 않게 하기 위해서다. IPv4 는 바뀌지 않는다. 압축 형식(::, 앞자리 0 생략)은 정규화하지 않는다.
+ *
  * server.forward-headers-strategy=none 이라 Spring 이 이 헤더들을 건드리지 않는다.
  */
 @Component
 class ClientIpResolver {
-    fun resolve(request: HttpServletRequest): String {
+    fun resolve(request: HttpServletRequest): String = resolveRaw(request).lowercase(Locale.ROOT)
+
+    private fun resolveRaw(request: HttpServletRequest): String {
         // CF-Connecting-IP 는 IP 한 개다. IP 모양이 아니면(비었거나 쉼표·포트·대괄호 섞임 포함) 믿지 않고 다음 규칙으로.
         val cf = request.getHeader(CF_HEADER)?.trim()
         if (cf != null && isIpLiteral(cf)) return cf
