@@ -9,6 +9,7 @@ import { IconButton, TopBar } from '../components/layout/TopBar'
 import { Markdown } from '../components/markdown/LazyMarkdown'
 import { useDeleteNote } from '../components/notes/DeleteNoteDialog'
 import { NoteNotFound } from '../components/notes/NoteNotFound'
+import { QuizCard } from '../components/notes/QuizCard'
 import { SummaryCard } from '../components/notes/SummaryCard'
 import { Badge, Button, Skeleton, Toast } from '../components/ui'
 import { describeError } from '../lib/errors'
@@ -22,7 +23,7 @@ export { DELETE_DESCRIPTION, DELETED_TOAST } from '../components/notes/DeleteNot
 /**
  * 상세(DESIGN 3.4). 제목 → 태그·수정일 → 요약 카드 → 퀴즈 카드 → 본문(마크다운).
  * PC(1024px~)는 본문 720px 왼쪽, 요약·퀴즈 카드 320px 오른쪽 사이드.
- * 요약이 PENDING이거나 퀴즈가 GENERATING인 동안만 3초마다 상세를 다시 읽는다(폴링, DESIGN 3.4). 퀴즈 카드는 자리만 둔다(#16 P6).
+ * 요약이 PENDING이거나 퀴즈가 GENERATING인 동안만 3초마다 상세를 다시 읽는다(폴링, DESIGN 3.4).
  */
 export function NoteDetailPage() {
   const id = parseNoteId(useParams().id)
@@ -30,7 +31,7 @@ export function NoteDetailPage() {
   const note = useQuery({
     ...queries.note(id ?? 0),
     enabled: id !== null,
-    refetchInterval: (query) => notePollInterval(query.state.data),
+    refetchInterval: (query) => notePollInterval(query.state.data, query.state.status),
   })
   const del = useDeleteNote(id)
   // 저장 후 넘어오면 "저장했어요" 등(작성/수정 화면이 넘긴 토스트)
@@ -114,7 +115,7 @@ function NoteView({ note, dataUpdatedAt }: { note: NoteDetail; dataUpdatedAt: nu
         className="mt-6 space-y-3 pc:sticky pc:top-[calc(56px+24px)] pc:col-start-2 pc:row-span-2 pc:row-start-1 pc:mt-0 pc:self-start"
       >
         <SummaryCard note={note} dataUpdatedAt={dataUpdatedAt} />
-        <CardSlot title="퀴즈" />
+        <QuizCard note={note} dataUpdatedAt={dataUpdatedAt} />
       </aside>
 
       <article className="mt-6 min-w-0 pc:col-start-1 pc:row-start-2">
@@ -128,16 +129,6 @@ function NoteView({ note, dataUpdatedAt }: { note: NoteDetail; dataUpdatedAt: nu
 const NoteBody = memo(function NoteBody({ body }: { body: string }) {
   return <Markdown>{body}</Markdown>
 })
-
-/** 퀴즈(#16 P6) 카드 자리. 자리와 크기만 잡아 둔다. */
-function CardSlot({ title }: { title: string }) {
-  return (
-    <section className="rounded-card border border-border p-4" aria-label={title}>
-      <h2 className="text-heading">{title}</h2>
-      <p className="mt-1 text-small text-text-muted">준비 중이에요.</p>
-    </section>
-  )
-}
 
 /** 상단 바 더보기(⋯) 메뉴: 지금은 삭제만 있다(DESIGN 3.4). */
 function MoreMenu({ onDelete }: { onDelete: () => void }) {

@@ -1,0 +1,334 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { queryKeys } from '../../api/queries'
+import type { AiUsage } from '../../api/types'
+import * as db from '../../mocks/db'
+import { errorResponse, resetMockState } from '../../mocks/handlers'
+import { setScenario, type QuizScenario } from '../../mocks/scenario'
+import { setupMockServer } from '../../test/mockServer'
+import { currentPath, renderApp } from '../../test/renderApp'
+
+const server = setupMockServer()
+/** 시드 노트 4: 본문 800자 이상(5문항), 최근 시도 4/5 · 어제 */
+const NOTE = 4
+
+beforeEach(() => {
+  resetMockState({ loggedIn: true })
+  setScenario('default')
+})
+afterEach(() => {
+  server.events.removeAllListeners('request:start')
+})
+
+function useUsage(over: Partial<AiUsage>) {
+  server.use(http.get('/api/ai/usage', () => HttpResponse.json({ ...db.usage(), ...over })))
+}
+
+function renderWith(scenario: QuizScenario) {
+  setScenario(scenario)
+  return renderApp(`/notes/${NOTE}`)
+}
+
+async function quizCard() {
+  return screen.findByRole('region', { name: '퀴즈' })
+}
+
+/** POST /api/notes/{id}/quiz 요청 본문을 모은다 */
+function capturePosts() {
+  const bodies: unknown[] = []
+  server.events.on('request:start', async ({ request }) => {
+    if (request.method === 'POST' && new URL(request.url).pathname === `/api/notes/${NOTE}/quiz`) {
+      bodies.push(await request.clone().json())
+    }
+  })
+  return bodies
+}
+
+describe('퀴즈 카드 9가지 조합(DESIGN 3.4, MSW quiz-* 시나리오)', () => {
+  it('① quiz 없음 + IDLE: "5문항 퀴즈" + 주 버튼 "퀴즈 풀기", 상태 줄 없음', async () => {
+    renderWith('quiz-new')
+    const card = await quizCard()
+    expect(await within(card).findByText('5문항 퀴즈')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeEnabled()
+    expect(within(card).getAllByRole('button')).toHaveLength(1)
+    expect(within(card).queryByText(/남음/)).toBeNull()
+    expect(within(card).queryByText(/최근/)).toBeNull()
+  })
+
+  it('② quiz 없음 + GENERATING: 버튼 없음, "5문항을 만들고 있어요 (최대 30초)"', async () => {
+    renderWith('quiz-generating')
+    const card = await quizCard()
+    expect(await within(card).findByText('5문항을 만들고 있어요 (최대 30초)')).toBeInTheDocument()
+    expect(within(card).queryByRole('button')).toBeNull()
+  })
+
+  it('③ quiz 없음 + FAILED: failReason 문구 + "다시 시도"(횟수 줄 없음)', async () => {
+    renderWith('quiz-failed')
+    const card = await quizCard()
+    expect(await within(card).findByText('AI가 노트에 맞는 결과를 만들지 못했어요.')).toBeInTheDocument()
+    expect(within(card).queryByText('새 퀴즈를 만들지 못했어요')).toBeNull()
+    expect(within(card).getByRole('button', { name: '다시 시도' })).toBeEnabled()
+    await waitFor(() => expect(within(card).queryByText(/남음/)).toBeNull())
+  })
+
+  it('④ quiz 없음 + LIMITED(막힘): "…오후 5시에 퀴즈를 만들 수 있어요.", 버튼 없음', async () => {
+    renderWith('quiz-limited')
+    const card = await quizCard()
+    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 퀴즈를 만들 수 있어요.')).toBeInTheDocument()
+    expect(within(card).queryByRole('button')).toBeNull()
+  })
+
+  it('④\' quiz 없음 + LIMITED(풀림): "이제 퀴즈를 만들 수 있어요" + "퀴즈 만들기"(횟수 줄 없음)', async () => {
+    renderWith('quiz-limited-open')
+    const card = await quizCard()
+    expect(await within(card).findByText('이제 퀴즈를 만들 수 있어요')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 만들기' })).toBeEnabled()
+    expect(within(card).queryByText(/남음/)).toBeNull()
+  })
+
+  it('⑤ quiz 있음(최신) + IDLE: 주 버튼 "퀴즈 풀기" + "최근 4/5 · 어제"(결과 링크), 상태 줄 없음', async () => {
+    renderWith('quiz-ready')
+    const card = await quizCard()
+    expect(within(card).getByRole('heading', { name: '복습 퀴즈 · 5문항' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeInTheDocument()
+    expect(within(card).queryByText('오래됨')).toBeNull()
+    const link = within(card).getByRole('link', { name: /최근 4\/5 · 어제/ })
+    expect(link).toHaveAttribute('href', `/notes/${NOTE}/quiz/result/${db.toDetail(db.findNote(NOTE)!).lastAttempt!.id}`)
+  })
+
+  it('⑥ quiz 있음(오래됨) + IDLE: 배지 + 안내 + "퀴즈 다시 만들기"(남은 횟수) + "그대로 풀기"', async () => {
+    renderWith('quiz-stale')
+    const card = await quizCard()
+    expect(within(card).getByText('오래됨')).toBeInTheDocument()
+    expect(within(card).getByText('노트가 바뀌어 퀴즈가 예전 내용 기준이에요')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 다시 만들기' })).toBeEnabled()
+    expect(await within(card).findByText('오늘 다시 만들기 3번 남음')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '그대로 풀기' })).toBeEnabled()
+  })
+
+  it('⑦ quiz 있음 + GENERATING: 보조 "지금 퀴즈 풀기"(오래됨 배지 유지) + "새 5문항 퀴즈를 만들고 있어요…"', async () => {
+    renderWith('quiz-regenerating')
+    const card = await quizCard()
+    expect(await within(card).findByText('새 5문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '지금 퀴즈 풀기' })).toBeEnabled()
+    expect(within(card).getByText('오래됨')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: '퀴즈 다시 만들기' })).toBeNull()
+    expect(within(card).getAllByRole('button')).toHaveLength(1)
+  })
+
+  it('⑧ quiz 있음(오래됨) + FAILED: 풀기 영역은 IDLE과 같고 "새 퀴즈를 만들지 못했어요" + "다시 시도"(남은 횟수)', async () => {
+    renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    expect(await within(card).findByText('새 퀴즈를 만들지 못했어요')).toBeInTheDocument()
+    expect(within(card).getByText('AI가 노트에 맞는 결과를 만들지 못했어요.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 다시 만들기' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '다시 시도' })).toBeEnabled()
+    expect(await within(card).findAllByText('오늘 다시 만들기 3번 남음')).toHaveLength(2)
+  })
+
+  it('⑨ quiz 있음 + LIMITED(막힘): "퀴즈 풀기" + "…오후 5시에 새 퀴즈를 만들 수 있어요.", 상태 줄 버튼 없음', async () => {
+    renderWith('quiz-regen-limited')
+    const card = await quizCard()
+    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 새 퀴즈를 만들 수 있어요.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeInTheDocument()
+    expect(within(card).getAllByRole('button')).toHaveLength(1)
+  })
+
+  it('⑨\' quiz 있음 + LIMITED(풀림): "이제 새 퀴즈를 만들 수 있어요" + "다시 시도"(남은 횟수)', async () => {
+    renderWith('quiz-regen-limited-open')
+    const card = await quizCard()
+    expect(await within(card).findByText('이제 새 퀴즈를 만들 수 있어요')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '다시 시도' })).toBeEnabled()
+    expect(within(card).getByText('오늘 다시 만들기 3번 남음')).toBeInTheDocument()
+  })
+
+  it('LIMITED(resetAt이 지남): usage가 아직 막힘이라도 풀린 것으로 본다', async () => {
+    useUsage({ quizBlocked: true, resetAt: '2020-01-01T08:00:00Z' })
+    renderWith('quiz-limited')
+    const card = await quizCard()
+    expect(await within(card).findByText('이제 퀴즈를 만들 수 있어요')).toBeInTheDocument()
+  })
+
+  it('FAILED(AI_CONFIG_ERROR): "AI 설정에 문제가 있어요.", 다시 시도 없음', async () => {
+    setScenario('quiz-failed')
+    db.findNote(NOTE)!.quizGen.failReason = 'AI_CONFIG_ERROR'
+    renderApp(`/notes/${NOTE}`)
+    const card = await quizCard()
+    expect(await within(card).findByText('AI 설정에 문제가 있어요.')).toBeInTheDocument()
+    expect(within(card).queryByRole('button')).toBeNull()
+  })
+})
+
+describe('퀴즈 카드 버튼', () => {
+  it('처음 "퀴즈 풀기": {regenerate:false}로 생성 시작 → 생성 중 상태 줄, 버튼 사라짐', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePosts()
+    renderWith('quiz-new')
+    const card = await quizCard()
+    await user.click(await within(card).findByRole('button', { name: '퀴즈 풀기' }))
+    expect(await within(card).findByText('5문항을 만들고 있어요 (최대 30초)')).toBeInTheDocument()
+    expect(within(card).queryByRole('button')).toBeNull()
+    expect(bodies).toEqual([{ regenerate: false }])
+    expect(db.usage().regenUsed).toBe(2) // 횟수에 안 셈
+  })
+
+  it('quiz 없음 FAILED "다시 시도"와 LIMITED 풀림 "퀴즈 만들기"는 {regenerate:false}', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePosts()
+    const first = renderWith('quiz-failed')
+    let card = await quizCard()
+    await user.click(await within(card).findByRole('button', { name: '다시 시도' }))
+    // 요청이 끝나 카드가 바뀔 때까지 기다린다(목 핸들러가 다음 단계의 DB를 건드리지 않게)
+    expect(await within(card).findByText('5문항을 만들고 있어요 (최대 30초)')).toBeInTheDocument()
+    expect(bodies).toEqual([{ regenerate: false }])
+    first.unmount()
+
+    resetMockState({ loggedIn: true })
+    renderWith('quiz-limited-open')
+    card = await quizCard()
+    await user.click(await within(card).findByRole('button', { name: '퀴즈 만들기' }))
+    expect(await within(card).findByText('5문항을 만들고 있어요 (최대 30초)')).toBeInTheDocument()
+    expect(bodies).toEqual([{ regenerate: false }, { regenerate: false }])
+    expect(db.usage().regenUsed).toBe(2)
+  })
+
+  it('"퀴즈 다시 만들기": {regenerate:true} → "지금 퀴즈 풀기" + 생성 중, 남은 횟수가 줄어든다', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePosts()
+    const { queryClient } = renderWith('quiz-stale')
+    const card = await quizCard()
+    await within(card).findByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '퀴즈 다시 만들기' }))
+    expect(await within(card).findByText('새 5문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '지금 퀴즈 풀기' })).toBeInTheDocument()
+    expect(bodies).toEqual([{ regenerate: true }])
+    expect(db.usage().regenUsed).toBe(3)
+    // 퀴즈 화면이 쓸 캐시도 응답으로 채워 둔다
+    expect(queryClient.getQueryData(queryKeys.quiz(NOTE))).toMatchObject({ quizGeneration: { status: 'GENERATING' } })
+  })
+
+  it('quiz 있음 FAILED "다시 시도"는 {regenerate:true}', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePosts()
+    renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    await user.click(await within(card).findByRole('button', { name: '다시 시도' }))
+    expect(await within(card).findByText('새 5문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요.')).toBeInTheDocument()
+    expect(bodies).toEqual([{ regenerate: true }])
+    expect(db.usage().regenUsed).toBe(3)
+  })
+
+  it('"퀴즈 풀기"·"그대로 풀기"·"지금 퀴즈 풀기"는 퀴즈 화면으로, 요청 없음', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePosts()
+    for (const [scenario, label] of [
+      ['quiz-ready', '퀴즈 풀기'],
+      ['quiz-stale', '그대로 풀기'],
+      ['quiz-regenerating', '지금 퀴즈 풀기'],
+    ] as const) {
+      resetMockState({ loggedIn: true })
+      const { router, unmount } = renderWith(scenario)
+      await user.click(await within(await quizCard()).findByRole('button', { name: label }))
+      await waitFor(() => expect(currentPath(router)).toBe(`/notes/${NOTE}/quiz`))
+      unmount()
+    }
+    expect(bodies).toEqual([])
+  })
+
+  it('남은 횟수 0: 세는 버튼만 비활성 + "오늘 다시 만들기를 다 썼어요", "그대로 풀기"는 그대로', async () => {
+    useUsage({ regenUsed: 5, regenLimit: 5 })
+    renderWith('quiz-stale')
+    const card = await quizCard()
+    expect(await within(card).findByText('오늘 다시 만들기를 다 썼어요')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 다시 만들기' })).toBeDisabled()
+    expect(within(card).getByRole('button', { name: '그대로 풀기' })).toBeEnabled()
+  })
+})
+
+describe('요청 시점 429·오류(DESIGN 4장)', () => {
+  function reject(reason: 'DAILY' | 'REGEN' | 'PROVIDER') {
+    server.use(
+      http.post('/api/notes/:id/quiz', () =>
+        errorResponse(429, 'AI_LIMIT_REACHED', 'x', { meta: { reason, resetAt: '2026-12-13T08:00:00Z' } }),
+      ),
+    )
+  }
+
+  it('429 DAILY: 카드 상태 그대로 + "오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요." + usage 다시 읽기', async () => {
+    const user = userEvent.setup()
+    reject('DAILY')
+    let usageGets = 0
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname === '/api/ai/usage') usageGets++
+    })
+    renderWith('quiz-new')
+    const card = await quizCard()
+    await user.click(await within(card).findByRole('button', { name: '퀴즈 풀기' }))
+    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeEnabled()
+    expect(within(card).getByText('5문항 퀴즈')).toBeInTheDocument()
+    await waitFor(() => expect(usageGets).toBeGreaterThanOrEqual(2))
+  })
+
+  it('429 PROVIDER(퀴즈만 막힘, 목 quiz-blocked): 같은 문구', async () => {
+    const user = userEvent.setup()
+    renderWith('quiz-stale')
+    const card = await quizCard()
+    await within(card).findByText('오늘 다시 만들기 3번 남음')
+    setScenario('quiz-blocked')
+    await user.click(within(card).getByRole('button', { name: '퀴즈 다시 만들기' }))
+    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
+    expect(within(card).getByText('오래됨')).toBeInTheDocument()
+  })
+
+  it('429 REGEN: "오늘 다시 만들기를 다 썼어요. {시각}에…" + 세는 버튼 비활성, 상세를 다시 읽으면 안내 줄은 사라진다', async () => {
+    const user = userEvent.setup()
+    reject('REGEN')
+    const { queryClient } = renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    await within(card).findAllByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 시도' }))
+    expect(await within(card).findByText('오늘 다시 만들기를 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '다시 시도' })).toBeDisabled()
+    expect(within(card).getByRole('button', { name: '퀴즈 다시 만들기' })).toBeDisabled()
+    expect(within(card).getByRole('button', { name: '그대로 풀기' })).toBeEnabled()
+
+    await queryClient.refetchQueries({ queryKey: queryKeys.note(NOTE) })
+    await waitFor(() => expect(within(card).queryByText(/에 다시 쓸 수 있어요/)).toBeNull())
+  })
+
+  it('그 밖 오류(500): 오류 톤 "문제가 생겼어요. 다시 시도해 주세요." 카드 상태 그대로', async () => {
+    const user = userEvent.setup()
+    server.use(http.post('/api/notes/:id/quiz', () => errorResponse(500, 'INTERNAL', 'x')))
+    renderWith('quiz-new')
+    const card = await quizCard()
+    await user.click(await within(card).findByRole('button', { name: '퀴즈 풀기' }))
+    expect(await within(card).findByRole('alert')).toHaveTextContent('문제가 생겼어요. 다시 시도해 주세요.')
+    expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeEnabled()
+  })
+
+  it('하루 AI 사용량 숫자(used/limit)는 렌더하지 않는다', async () => {
+    useUsage({ used: 17, limit: 23, regenUsed: 1, regenLimit: 5 })
+    renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    await within(card).findAllByText('오늘 다시 만들기 4번 남음')
+    expect(card.textContent).not.toMatch(/17|23/)
+  })
+})
+
+describe('생성이 끝나면 카드가 바뀐다(상세 폴링)', () => {
+  it('quiz 없음 GENERATING → 끝나면 "퀴즈 풀기"(quiz 있음 IDLE)', async () => {
+    setScenario('quiz-generating')
+    const note = db.findNote(NOTE)!
+    const { queryClient } = renderApp(`/notes/${NOTE}`)
+    const card = await quizCard()
+    await within(card).findByText('5문항을 만들고 있어요 (최대 30초)')
+    note.quizGen = { status: 'GENERATING', failReason: null, startedAt: 0 } // 다음 읽기에 끝나게
+    await queryClient.refetchQueries({ queryKey: queryKeys.note(NOTE) })
+    expect(await within(card).findByRole('button', { name: '퀴즈 풀기' })).toBeInTheDocument()
+    expect(within(card).getByRole('heading', { name: '복습 퀴즈 · 5문항' })).toBeInTheDocument()
+    expect(within(card).queryByText(/만들고 있어요/)).toBeNull()
+  })
+})

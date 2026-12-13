@@ -6,17 +6,18 @@ import type { AiUsage, NoteDetail, SummaryRegenerateResponse } from '../../api/t
 import { summaryLimitText } from '../../lib/aiUsage'
 import { cn } from '../../lib/cn'
 import { aiLimitMessage, describeError, failReasonMessage } from '../../lib/errors'
-import { isSummaryRebuildingAfterEdit, regenRemaining } from '../../lib/summary'
+import { isSummaryRebuildingAfterEdit } from '../../lib/summary'
 import { isPast } from '../../lib/time'
 import { useAiUsage } from '../../lib/useAiUsage'
 import { Markdown } from '../markdown/LazyMarkdown'
-import { Banner, Button, Skeleton, Spinner } from '../ui'
+import { Banner, Skeleton, Spinner } from '../ui'
+import { RegenButton } from './RegenButton'
 
 export const SUMMARY_PENDING_TEXT = '요약을 만들고 있어요'
 export const SUMMARY_REBUILDING_TEXT = '노트가 바뀌어 요약을 다시 만들고 있어요'
 export const SUMMARY_FAILED_TITLE = '요약을 만들지 못했어요'
 export const SUMMARY_UNBLOCKED_TEXT = '이제 다시 만들 수 있어요'
-export const REGEN_EXHAUSTED_TEXT = '오늘 다시 만들기를 다 썼어요'
+export { REGEN_EXHAUSTED_TEXT } from './RegenButton'
 
 /** "다시 생성"을 눌렀을 때 카드 안에 잠깐 보이는 안내 줄(DESIGN 4장). 카드 상태는 바꾸지 않는다. */
 interface Notice {
@@ -76,6 +77,7 @@ export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
   const shownNotice = notice && notice.at === dataUpdatedAt ? notice : null
   const regenButton = (
     <RegenButton
+      label="다시 생성"
       usage={usage}
       rejected={regenRejected}
       loading={regenerate.isPending}
@@ -175,37 +177,5 @@ function LimitedBody({ usage, regenButton }: { usage: AiUsage | undefined; regen
       </span>
       <span className="min-w-0">{summaryLimitText(usage?.resetAt)}</span>
     </p>
-  )
-}
-
-/**
- * "다시 생성"(재생성 횟수에 셈) + 바로 아래 "오늘 다시 만들기 N번 남음"(DESIGN 3.4).
- * 남은 횟수가 0이거나 요청 시점 429 REGEN을 받았으면 버튼 비활성 + "오늘 다시 만들기를 다 썼어요".
- * usage를 못 읽었으면 횟수 줄 없이 버튼만 둔다(서버가 막으면 429 안내가 뜬다).
- */
-function RegenButton({
-  usage,
-  rejected,
-  loading,
-  onClick,
-}: {
-  usage: AiUsage | undefined
-  rejected: boolean
-  loading: boolean
-  onClick: () => void
-}) {
-  const remaining = usage ? regenRemaining(usage) : null
-  const exhausted = rejected || remaining === 0
-  return (
-    <div>
-      <Button variant="secondary" loading={loading} disabled={exhausted} onClick={onClick}>
-        다시 생성
-      </Button>
-      {(exhausted || remaining !== null) && (
-        <p className="mt-1.5 text-caption text-text-muted">
-          {exhausted ? REGEN_EXHAUSTED_TEXT : `오늘 다시 만들기 ${remaining}번 남음`}
-        </p>
-      )}
-    </div>
   )
 }
