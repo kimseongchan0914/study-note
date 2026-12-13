@@ -15,7 +15,10 @@ import { renderApp } from '../test/renderApp'
 const FAST_MS = 30
 vi.mock('../lib/summary', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../lib/summary')>()
-  return { ...mod, notePollInterval: (n: Parameters<typeof mod.notePollInterval>[0]) => (mod.notePollInterval(n) ? FAST_MS : false) }
+  return {
+    ...mod,
+    notePollInterval: (...args: Parameters<typeof mod.notePollInterval>) => (mod.notePollInterval(...args) ? FAST_MS : false),
+  }
 })
 
 const server = setupMockServer()
@@ -104,6 +107,21 @@ describe('상세 폴링(DESIGN 3.4)', () => {
     await screen.findByRole('region', { name: 'AI 요약' })
     await sleep(FAST_MS * 6)
     expect(counter.n).toBe(1)
+    stop()
+  })
+
+  it('폴링 중 상세 요청이 실패하면(다른 탭에서 삭제해 404) 이전 PENDING 값이 남아 있어도 멈춘다', async () => {
+    const note = pendingNote()
+    const { counter, stop } = countNoteGets(note.id)
+    renderApp(`/notes/${note.id}`)
+    await screen.findByRole('region', { name: 'AI 요약' })
+    await waitFor(() => expect(counter.n).toBeGreaterThanOrEqual(2))
+
+    db.deleteNote(note.id)
+    expect(await screen.findByText(/노트를 찾을 수 없어요/)).toBeInTheDocument()
+    const after = counter.n
+    await sleep(FAST_MS * 6)
+    expect(counter.n).toBe(after)
     stop()
   })
 })

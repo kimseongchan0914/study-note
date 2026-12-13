@@ -44,6 +44,11 @@ describe('상세 폴링 간격(DESIGN 3.4, API.md §3)', () => {
   it('데이터가 없으면(첫 로딩·오류) false', () => {
     expect(notePollInterval(undefined)).toBe(false)
   })
+  it('요청이 실패하면(status error) 이전 PENDING·GENERATING 값이 남아 있어도 false', () => {
+    const pending = detail({ summary: { status: 'PENDING', lines: null }, quizGeneration: { status: 'GENERATING' } })
+    expect(notePollInterval(pending, 'error')).toBe(false)
+    expect(notePollInterval(pending, 'success')).toBe(3000)
+  })
 })
 
 describe('수정 후 요약 오래됨(다시 만드는 중) 판단', () => {
