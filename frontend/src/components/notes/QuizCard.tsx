@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { api, isApiError } from '../../api/client'
 import { queryKeys } from '../../api/queries'
 import type { AiUsage, NoteDetail, QuizView } from '../../api/types'
@@ -13,9 +13,9 @@ import {
   quizRegeneratingText,
   quizUnblockedText,
 } from '../../lib/quiz'
-import { formatRelativeDate } from '../../lib/time'
 import { useAiUsage } from '../../lib/useAiUsage'
 import { Badge, Banner, Button, Spinner } from '../ui'
+import { LastAttemptLink } from './LastAttemptLink'
 import { RegenButton } from './RegenButton'
 
 export const QUIZ_STALE_TEXT = '노트가 바뀌어 퀴즈가 예전 내용 기준이에요'
@@ -157,15 +157,8 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
             </Button>
           </>
         )}
-        {quiz && note.lastAttempt && (
-          <Link
-            to={`/notes/${note.id}/quiz/result/${note.lastAttempt.id}`}
-            className="mt-1 inline-flex min-h-touch items-center text-caption text-text-muted underline-offset-2 hover:underline"
-          >
-            최근 {note.lastAttempt.score}/{note.lastAttempt.total} · {formatRelativeDate(note.lastAttempt.at)}
-            <span className="sr-only"> 결과 보기</span>
-          </Link>
-        )}
+        {/* 지난 결과는 퀴즈가 없어져도 볼 수 있게 lastAttempt만 보고 보인다(#49 LastAttemptLink) */}
+        {note.lastAttempt && <LastAttemptLink noteId={note.id} attempt={note.lastAttempt} />}
       </PlayArea>
 
       {/* 만들기 상태 줄: quizGeneration만 본다. 상태 변화(생성 완료 등)를 읽어 준다(DESIGN 9장). */}

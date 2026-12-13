@@ -144,6 +144,20 @@ describe('퀴즈 카드 9가지 조합(DESIGN 3.4, MSW quiz-* 시나리오)', ()
     expect(within(card).getByText('오늘 다시 만들기 3번 남음')).toBeInTheDocument()
   })
 
+  it('quiz가 없어도 lastAttempt가 있으면 "최근 n/m" 결과 링크를 보인다(#49 LastAttemptLink)', async () => {
+    const detail = db.toDetail(db.findNote(NOTE)!)
+    server.use(
+      http.get(`/api/notes/${NOTE}`, () =>
+        HttpResponse.json({ ...detail, quiz: null, quizGeneration: { ...detail.quizGeneration, status: 'IDLE' } }),
+      ),
+    )
+    renderApp(`/notes/${NOTE}`)
+    const card = await quizCard()
+    const link = await within(card).findByRole('link', { name: /최근 4\/5 · 어제/ })
+    expect(link).toHaveAttribute('href', `/notes/${NOTE}/quiz/result/${detail.lastAttempt!.id}`)
+    expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeInTheDocument()
+  })
+
   it('LIMITED(resetAt이 지남): usage가 아직 막힘이라도 풀린 것으로 본다', async () => {
     useUsage({ quizBlocked: true, resetAt: '2020-01-01T08:00:00Z' })
     renderWith('quiz-limited')
