@@ -128,5 +128,32 @@ describe('로그아웃', () => {
     await router.navigate('/notes/1')
     await waitFor(() => expect(currentPath(router)).toBe('/login?next=%2Fnotes%2F1'), { timeout: 3000 })
   })
+
+  it('로그아웃 뒤 늦게 도착한 401(로그아웃 전에 보낸 요청)로 "다시 로그인해 주세요"를 띄우지 않는다', async () => {
+    const { router } = renderApp('/')
+    ;(await screen.findByRole('button', { name: '메뉴' })).click()
+    // 로그아웃 전에 보낸 요청: 응답이 로그아웃이 끝난 뒤 401로 온다.
+    let releaseLate!: () => void
+    const lateGate = new Promise<void>((r) => (releaseLate = r))
+    server.use(
+      http.get('/api/tags', async () => {
+        await lateGate
+        return errorResponse(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')
+      }),
+    )
+    const { api } = await import('./api/client')
+    const late = api.get('/tags').catch((e: unknown) => e)
+    ;(await screen.findByRole('button', { name: '로그아웃' })).click()
+    await screen.findByRole('button', { name: '로그인' })
+    expect(currentPath(router)).toBe('/login')
+
+    window.history.replaceState(null, '', '/notes/1') // 메모리 라우터라 브라우저 주소로는 막을 수 없는 상황을 만든다
+    releaseLate()
+    expect(await late).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(currentPath(router)).toBe('/login')
+    expect(screen.queryByText('다시 로그인해 주세요')).not.toBeInTheDocument()
+    window.history.replaceState(null, '', '/')
+  })
 })
 

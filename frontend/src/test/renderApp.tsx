@@ -2,7 +2,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { cleanup, render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach } from 'vitest'
-import { setUnauthenticatedHandler } from '../api/client'
+import { endLogout, setUnauthenticatedHandler } from '../api/client'
 import { createQueryClient } from '../api/queries'
 import { routes } from '../router'
 
@@ -36,6 +36,7 @@ const renderedClients = new Set<QueryClient>()
 afterEach(() => {
   cleanup()
   setUnauthenticatedHandler(() => {})
+  endLogout()
   for (const client of renderedClients) {
     void client.cancelQueries()
     client.clear()

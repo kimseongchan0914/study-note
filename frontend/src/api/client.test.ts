@@ -4,6 +4,9 @@ import {
   addUnauthenticatedInterceptor,
   apiRequest,
   api,
+  handleUnauthenticated,
+  beginLogout,
+  endLogout,
   readCsrfToken,
   redirectToLogin,
   setUnauthenticatedHandler,
@@ -43,6 +46,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  endLogout()
   vi.unstubAllGlobals()
   clearCookies()
 })
@@ -234,6 +238,39 @@ describe('401 리다이렉트', () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }))
     await rejection(api.get('/notes/1'))
     expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
+  })
+
+  it('로그아웃 뒤 늦게 도착한 401은 가로채기도 이동도 하지 않는다, 로그인하면(endLogout) 다시 이동', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    fetchMock.mockImplementation(async () => unauth())
+    const interceptor = vi.fn(() => true)
+    const remove = addUnauthenticatedInterceptor(interceptor)
+    beginLogout()
+    expect(await rejection(api.get('/notes/1'))).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' })
+    expect(interceptor).not.toHaveBeenCalled()
+    expect(redirect).not.toHaveBeenCalled()
+    remove()
+
+    endLogout()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
+  })
+
+  it('이미 /login이면 handleUnauthenticated를 직접 불러도(RequireAuth) 이동하지 않는다', () => {
+    window.history.replaceState(null, '', '/login')
+    handleUnauthenticated('/login?next=%2Fnotes%2F1')
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it('401 본문을 읽다가 취소되면 UNAUTHENTICATED로 지어내지 않고 AbortError로 끝낸다', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    const res = new Response('{}', { status: 401 })
+    vi.spyOn(res, 'json').mockRejectedValue(new DOMException('aborted', 'AbortError'))
+    fetchMock.mockResolvedValue(res)
+    const err = await rejection(api.get('/notes/1'))
+    expect(err).toBeInstanceOf(DOMException)
+    expect((err as unknown as DOMException).name).toBe('AbortError')
+    expect(redirect).not.toHaveBeenCalled()
   })
 
   it('403 CSRF_INVALID는 이동하지 않는다', async () => {
