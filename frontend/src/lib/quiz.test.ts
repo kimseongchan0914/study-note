@@ -16,18 +16,17 @@ describe('퀴즈 카드 문구(DESIGN 3.4)', () => {
     expect(quizRegeneratingText(5)).toBe('새 5문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요.')
   })
 
-  it('한도 막힘: quiz가 없으면 "퀴즈를", 있으면 "새 퀴즈를" + resetAt 한국 시간', () => {
-    expect(quizLimitText(false, '2026-12-08T08:00:00Z')).toBe('오늘 AI 사용량을 다 썼어요. 오후 5시에 퀴즈를 만들 수 있어요.')
-    expect(quizLimitText(true, '2026-12-08T08:00:00Z')).toBe('오늘 AI 사용량을 다 썼어요. 오후 5시에 새 퀴즈를 만들 수 있어요.')
+  it('한도 막힘: 기능 기준 문구 + resetAt 한국 시간(DESIGN v0.9, quiz 유무와 상관없이 같음)', () => {
+    expect(quizLimitText('2026-12-08T08:00:00Z')).toBe('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')
   })
 
   it('서머타임 기간 resetAt(태평양 자정 = UTC 07:00)은 오후 4시', () => {
-    expect(quizLimitText(true, '2026-07-08T07:00:00Z')).toContain('오후 4시에 새 퀴즈를')
+    expect(quizLimitText('2026-07-08T07:00:00Z')).toContain('오후 4시에 다시 쓸 수 있어요')
   })
 
   it('resetAt을 모르거나 잘못된 값이면 시각 부분만 뺀다', () => {
-    expect(quizLimitText(false, undefined)).toBe('오늘 AI 사용량을 다 썼어요.')
-    expect(quizLimitText(true, 'not-a-date')).toBe('오늘 AI 사용량을 다 썼어요.')
+    expect(quizLimitText(undefined)).toBe('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요.')
+    expect(quizLimitText('not-a-date')).toBe('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요.')
   })
 
   it('한도 풀림 문구', () => {

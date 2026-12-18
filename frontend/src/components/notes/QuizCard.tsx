@@ -31,18 +31,18 @@ interface RequestVars {
   key: ButtonKey
 }
 
-/** 버튼을 눌렀을 때 카드 안에 잠깐 보이는 안내 줄(DESIGN 4장). 카드 상태는 바꾸지 않는다. */
+/**
+ * 버튼을 눌렀을 때 카드 안에 보이는 안내 줄(DESIGN v0.9 4장). 카드 상태는 바꾸지 않는다.
+ * 429(warning)든 그 밖 오류(danger)든 상세 폴링으로는 지우지 않고, 이 카드의 AI 버튼을 다시 누르거나
+ * 화면을 떠나면(새로고침 포함) 사라진다.
+ */
 interface Notice {
   tone: 'warning' | 'danger'
   text: string
-  /** 이 안내를 띄울 때의 상세 dataUpdatedAt. 상세를 다시 읽으면(새로고침·폴링) 사라진다. */
-  at: number
 }
 
 interface QuizCardProps {
   note: QuizNote
-  /** 상세 쿼리의 dataUpdatedAt(429 안내 줄을 다음 읽기 때 지우는 데 씀) */
-  dataUpdatedAt: number
 }
 
 /**
@@ -51,7 +51,7 @@ interface QuizCardProps {
  * - 하루 AI 사용량 숫자(used/limit)는 쓰지 않는다(DESIGN v0.5). 재생성에 세는 버튼 아래에만 남은 다시 만들기 횟수.
  * - 폴링은 상세 쿼리(NoteDetailPage notePollInterval)가 한다. 이 카드는 받은 상태만 그린다.
  */
-export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
+export function QuizCard({ note }: QuizCardProps) {
   const { quiz, quizGeneration: gen } = note
   const usage = useAiUsage().data
   const queryClient = useQueryClient()
@@ -62,6 +62,8 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
 
   const request = useMutation({
     mutationFn: ({ regenerate }: RequestVars) => api.post<QuizView>(`/notes/${note.id}/quiz`, { regenerate }),
+    // 이 카드의 AI 버튼을 누르면 앞서 보이던 안내 줄(429·그 밖 오류)을 지운다.
+    onMutate: () => setNotice(null),
     onSuccess: (view, { regenerate }) => {
       setNotice(null)
       // 응답(QuizView)으로 카드를 바로 바꾸고(생성 중 상태 줄) 상세를 다시 읽어 폴링을 시작한다.
@@ -85,10 +87,10 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
         const { reason, resetAt } = error.meta ?? {}
         // DAILY·PROVIDER 뒤 usage 다시 읽기는 MutationCache 전역(createQueryClient)이 한다.
         if (reason === 'REGEN') setRegenRejected(true)
-        setNotice({ tone: 'warning', text: aiLimitMessage(reason, resetAt ?? usage?.resetAt), at: dataUpdatedAt })
+        setNotice({ tone: 'warning', text: aiLimitMessage('quiz', reason, resetAt ?? usage?.resetAt) })
         return
       }
-      setNotice({ tone: 'danger', text: describeError(error).message ?? '', at: dataUpdatedAt })
+      setNotice({ tone: 'danger', text: describeError(error).message ?? '' })
     },
   })
 
@@ -96,7 +98,6 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
   const busy = request.isPending
   const loadingKey = busy ? request.variables?.key : undefined
   const play = () => navigate(`/notes/${note.id}/quiz`)
-  const shownNotice = notice && notice.at === dataUpdatedAt ? notice : null
 
   const regenButton = (label: string, key: ButtonKey, variant: 'secondary' | 'primary' = 'secondary') => (
     <RegenButton
@@ -178,9 +179,9 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
         />
       </div>
 
-      {shownNotice && (
-        <Banner tone={shownNotice.tone} className="mt-3">
-          {shownNotice.text}
+      {notice && (
+        <Banner tone={notice.tone} className="mt-3">
+          {notice.text}
         </Banner>
       )}
     </section>
@@ -251,7 +252,7 @@ function StatusLine({
         <span aria-hidden="true" className="shrink-0">
           ⚠
         </span>
-        <span className="min-w-0">{quizLimitText(hasQuiz, usage?.resetAt)}</span>
+        <span className="min-w-0">{quizLimitText(usage?.resetAt)}</span>
       </p>
     </Line>
   )

@@ -1,5 +1,6 @@
 import { isApiError } from '../api/client'
 import type { FailReason } from '../api/types'
+import { quizUsageLimitText, summaryLimitText } from './aiUsage'
 import { formatResetTime } from './time'
 
 /**
@@ -26,8 +27,20 @@ function withResetTime(head: string, resetAt: unknown): string {
   return time ? `${head} ${time}에 다시 쓸 수 있어요.` : head
 }
 
-/** 요청 시점 429 AI_LIMIT_REACHED 문구. reason REGEN과 DAILY·PROVIDER를 구분한다. */
-export function aiLimitMessage(reason: unknown, resetAt: unknown): string {
+/** 429를 받은 기능. DAILY·PROVIDER 문구를 기능 기준으로 나눈다(DESIGN v0.9). */
+export type AiFeature = 'summary' | 'quiz'
+
+/**
+ * 요청 시점 429 AI_LIMIT_REACHED 문구. reason REGEN은 공통, DAILY·PROVIDER는 기능별 문구(aiUsage.ts)를 쓴다.
+ */
+export function aiLimitMessage(feature: AiFeature, reason: unknown, resetAt: unknown): string {
+  if (reason === 'REGEN') return genericAiLimitMessage(reason, resetAt)
+  const at = typeof resetAt === 'string' ? resetAt : null
+  return feature === 'summary' ? summaryLimitText(at) : quizUsageLimitText(at)
+}
+
+/** 기능을 모르는 곳(describeError·생성 도중 실패)의 DAILY·PROVIDER 문구 */
+function genericAiLimitMessage(reason: unknown, resetAt: unknown): string {
   return reason === 'REGEN'
     ? withResetTime('오늘 다시 만들기를 다 썼어요.', resetAt)
     : withResetTime('오늘 AI 사용량을 다 썼어요.', resetAt)
@@ -40,7 +53,7 @@ export function failReasonMessage(
 ): { message: string; action: ErrorAction } {
   switch (reason) {
     case 'AI_LIMIT_REACHED':
-      return { message: aiLimitMessage('DAILY', resetAt), action: null }
+      return { message: genericAiLimitMessage('DAILY', resetAt), action: null }
     case 'AI_INVALID_OUTPUT':
       return { message: 'AI가 노트에 맞는 결과를 만들지 못했어요.', action: 'regenerate' }
     case 'AI_TEMPORARY':
@@ -74,7 +87,7 @@ export function describeError(error: unknown): ErrorDescription {
 
   switch (error.code) {
     case 'AI_LIMIT_REACHED':
-      return { message: aiLimitMessage(meta.reason, meta.resetAt), action: null, fields: null }
+      return { message: genericAiLimitMessage(meta.reason, meta.resetAt), action: null, fields: null }
     case 'VALIDATION':
       return { message: null, action: null, fields: error.fields ?? {} }
     case 'NOTE_TOO_LONG': {

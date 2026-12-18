@@ -359,6 +359,8 @@ function NoQuizBody({ noteId, view }: { noteId: number; view: ReturnType<typeof 
 
   const make = useMutation({
     mutationFn: () => api.post<QuizView>(`/notes/${noteId}/quiz`, { regenerate: false }),
+    // 안내 줄(429·그 밖 오류)은 다시 읽기(폴링)로는 지우지 않고, 버튼을 다시 누르거나 화면을 떠날 때만 사라진다(DESIGN v0.9, 퀴즈 카드와 같음).
+    onMutate: () => setNotice(null),
     onSuccess: (data) => {
       setNotice(null)
       // 바로 생성 중 화면으로 바꾸고 폴링을 시작한다. 상세도 다음에 볼 때 새로 읽는다.
@@ -370,10 +372,10 @@ function NoQuizBody({ noteId, view }: { noteId: number; view: ReturnType<typeof 
       void queryClient.invalidateQueries({ queryKey: queryKeys.note(noteId) })
     },
     onError: (error) => {
-      // 401은 client 처리. 429는 DESIGN v0.5 4장 문구(DAILY·PROVIDER 뒤 usage 다시 읽기는 MutationCache 전역).
+      // 401은 client 처리. 429 DAILY·PROVIDER는 퀴즈 카드와 같은 문구(DESIGN v0.9, usage 다시 읽기는 MutationCache 전역).
       if (isApiError(error) && error.code === 'UNAUTHENTICATED') return
       if (isApiError(error) && error.code === 'AI_LIMIT_REACHED') {
-        setNotice({ tone: 'warning', text: aiLimitMessage(error.meta?.reason, error.meta?.resetAt) })
+        setNotice({ tone: 'warning', text: aiLimitMessage('quiz', error.meta?.reason, error.meta?.resetAt) })
         return
       }
       setNotice({ tone: 'danger', text: describeError(error).message ?? '' })

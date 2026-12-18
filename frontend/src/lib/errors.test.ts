@@ -9,6 +9,20 @@ function err(code: ApiErrorCode | 'NETWORK', status: number, meta: ApiErrorMeta 
   return new ApiError({ status, code, message: 'server message', meta, fields })
 }
 
+describe('aiLimitMessage — 요청 시점 429 문구는 기능 기준(DESIGN v0.9)', () => {
+  it.each(['DAILY', 'PROVIDER'])('요약 %s: "오늘 요약에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요."', (reason) => {
+    expect(aiLimitMessage('summary', reason, RESET)).toBe('오늘 요약에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')
+  })
+
+  it.each(['DAILY', 'PROVIDER'])('퀴즈 %s: "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요."', (reason) => {
+    expect(aiLimitMessage('quiz', reason, RESET)).toBe('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')
+  })
+
+  it.each(['summary', 'quiz'] as const)('%s REGEN은 기능과 상관없이 그대로', (feature) => {
+    expect(aiLimitMessage(feature, 'REGEN', RESET)).toBe('오늘 다시 만들기를 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')
+  })
+})
+
 describe('describeError — DESIGN.md 4장 문구', () => {
   it('AI_LIMIT_REACHED DAILY', () => {
     expect(describeError(err('AI_LIMIT_REACHED', 429, { reason: 'DAILY', resetAt: RESET }))).toEqual({
@@ -31,12 +45,15 @@ describe('describeError — DESIGN.md 4장 문구', () => {
   })
 
   it('서머타임 기간 resetAt(UTC 07:00)은 오후 4시', () => {
-    expect(aiLimitMessage('DAILY', '2026-07-01T07:00:00Z')).toBe('오늘 AI 사용량을 다 썼어요. 오후 4시에 다시 쓸 수 있어요.')
+    expect(aiLimitMessage('summary', 'DAILY', '2026-07-01T07:00:00Z')).toBe(
+      '오늘 요약에 쓸 AI 사용량을 다 썼어요. 오후 4시에 다시 쓸 수 있어요.',
+    )
   })
 
   it('resetAt이 없거나 잘못되면 시각 문장을 뺀다(시각을 지어내지 않음)', () => {
     expect(describeError(err('AI_LIMIT_REACHED', 429, { reason: 'DAILY' })).message).toBe('오늘 AI 사용량을 다 썼어요.')
-    expect(aiLimitMessage('REGEN', 'not-a-date')).toBe('오늘 다시 만들기를 다 썼어요.')
+    expect(aiLimitMessage('quiz', 'REGEN', 'not-a-date')).toBe('오늘 다시 만들기를 다 썼어요.')
+    expect(aiLimitMessage('quiz', 'DAILY', undefined)).toBe('오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요.')
   })
 
   it('NOTE_TOO_LONG은 지금 글자 수를 천 단위 쉼표로', () => {

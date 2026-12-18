@@ -79,7 +79,7 @@ export function NoteDetailPage() {
           </Page>
         )
       ) : (
-        <NoteView note={note.data} dataUpdatedAt={note.dataUpdatedAt} />
+        <NoteView note={note.data} />
       )}
 
       {del.dialog}
@@ -88,7 +88,7 @@ export function NoteDetailPage() {
   )
 }
 
-function NoteView({ note, dataUpdatedAt }: { note: NoteDetail; dataUpdatedAt: number }) {
+function NoteView({ note }: { note: NoteDetail }) {
   return (
     // 휴대폰: 제목·태그 → 카드 → 본문 한 열. PC: 왼쪽 열 제목·본문, 오른쪽 열 카드(위에 붙어 따라옴).
     <Page width="detail" className="pc:grid pc:grid-cols-[minmax(0,720px)_320px] pc:justify-center pc:gap-x-8">
@@ -114,8 +114,8 @@ function NoteView({ note, dataUpdatedAt }: { note: NoteDetail; dataUpdatedAt: nu
         aria-label="AI 요약과 퀴즈"
         className="mt-6 space-y-3 pc:sticky pc:top-[calc(56px+24px)] pc:col-start-2 pc:row-span-2 pc:row-start-1 pc:mt-0 pc:self-start"
       >
-        <SummaryCard note={note} dataUpdatedAt={dataUpdatedAt} />
-        <QuizCard note={note} dataUpdatedAt={dataUpdatedAt} />
+        <SummaryCard note={note} />
+        <QuizCard note={note} />
       </aside>
 
       <article className="mt-6 min-w-0 pc:col-start-1 pc:row-start-2">
