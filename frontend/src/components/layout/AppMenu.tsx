@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, beginLogout, logoutRequestSettled } from '../../api/client'
 import { IconButton } from './TopBar'
 
 /** 상단 바 오른쪽 메뉴(☰). 지금은 로그아웃만 있다(DESIGN 3.2). */
@@ -26,13 +26,21 @@ export function AppMenu() {
     }
   }, [open])
 
+  /**
+   * 로그아웃(#21 P8): 늦은 401 무시 플래그 → 서버 로그아웃 → 진행 중 요청 취소 → 캐시 비우기 → /login.
+   * 로그아웃 전에 보낸 요청의 401이 나중에 와도 "다시 로그인해 주세요"를 띄우지 않는다(client.ts beginLogout).
+   * 플래그는 로그인 성공 또는 로그인 확인(me) 200에서 풀린다(POST가 실패해 세션이 살아 있는 경우 포함).
+   */
   async function logout() {
     setBusy(true)
+    beginLogout()
     try {
       await api.post<void>('/auth/logout')
     } catch {
       // 세션이 이미 없어도 로그인 화면으로 보낸다.
     } finally {
+      logoutRequestSettled()
+      await queryClient.cancelQueries()
       queryClient.clear()
       setBusy(false)
       setOpen(false)

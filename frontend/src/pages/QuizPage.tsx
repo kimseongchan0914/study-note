@@ -306,7 +306,8 @@ function QuestionView({
   return (
     <section>
       <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-heading outline-none">
-        <Markdown skeletonLines={1}>{question.question}</Markdown>
+        {/* 제목(h2) 안에는 블록이 들어갈 수 없다: 보기처럼 인라인으로(# 제목·목록은 글자만 남김, Sean #52 후속) */}
+        <Markdown inline>{question.question}</Markdown>
       </h2>
       <div role="radiogroup" aria-labelledby={headingId} className="mt-5 flex flex-col gap-3">
         {question.options.map((option, i) => {
@@ -408,9 +409,12 @@ function NoQuizBody({ noteId, view }: { noteId: number; view: ReturnType<typeof 
     <div aria-live="polite" className="flex flex-col items-center gap-3 pt-16 text-center">
       <p className="text-heading">{QUIZ_EMPTY_TEXT}</p>
       {gen.status === 'FAILED' && <p className="text-small text-danger">{failReasonMessage(gen.failReason).message}</p>}
-      <Button loading={make.isPending} onClick={() => make.mutate()}>
-        퀴즈 만들기
-      </Button>
+      {/* 설정 오류는 다시 해도 같으므로 버튼 없음(DESIGN 4장 AI_CONFIG_ERROR, 상세 퀴즈 카드와 같게) */}
+      {!(gen.status === 'FAILED' && gen.failReason === 'AI_CONFIG_ERROR') && (
+        <Button loading={make.isPending} onClick={() => make.mutate()}>
+          퀴즈 만들기
+        </Button>
+      )}
       {notice && (
         <Banner tone={notice.tone} className="w-full text-left">
           {notice.text}

@@ -4,6 +4,11 @@ import {
   addUnauthenticatedInterceptor,
   apiRequest,
   api,
+  handleUnauthenticated,
+  beginLogout,
+  beginSessionCheck,
+  endLogout,
+  logoutRequestSettled,
   readCsrfToken,
   redirectToLogin,
   setUnauthenticatedHandler,
@@ -43,6 +48,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  endLogout()
   vi.unstubAllGlobals()
   clearCookies()
 })
@@ -234,6 +240,61 @@ describe('401 리다이렉트', () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }))
     await rejection(api.get('/notes/1'))
     expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
+  })
+
+  it('로그아웃 뒤 늦게 도착한 401은 가로채기도 이동도 하지 않는다, 로그인하면(endLogout) 다시 이동', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    fetchMock.mockImplementation(async () => unauth())
+    const interceptor = vi.fn(() => true)
+    const remove = addUnauthenticatedInterceptor(interceptor)
+    beginLogout()
+    expect(await rejection(api.get('/notes/1'))).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' })
+    expect(interceptor).not.toHaveBeenCalled()
+    expect(redirect).not.toHaveBeenCalled()
+    remove()
+
+    endLogout()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
+  })
+
+  it('로그인 확인 200(beginSessionCheck)은 서버 로그아웃 요청이 끝난 뒤 시작된 것만 플래그를 푼다', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    fetchMock.mockImplementation(async () => unauth())
+    beginLogout()
+    const startedDuringLogout = beginSessionCheck() // 로그아웃 전 세션의 응답일 수 있다
+    logoutRequestSettled()
+    startedDuringLogout()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).not.toHaveBeenCalled()
+
+    const startedAfter = beginSessionCheck()
+    beginLogout() // 그 사이 새 로그아웃이 시작되면 이전 확인은 무효
+    logoutRequestSettled()
+    startedAfter()
+    await rejection(api.get('/notes/1'))
+    expect(redirect).not.toHaveBeenCalled()
+
+    beginSessionCheck()() // 로그아웃 요청이 끝난 뒤 시작된 확인이 200
+    await rejection(api.get('/notes/1'))
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fnotes%2F1')
+  })
+
+  it('이미 /login이면 handleUnauthenticated를 직접 불러도(RequireAuth) 이동하지 않는다', () => {
+    window.history.replaceState(null, '', '/login')
+    handleUnauthenticated('/login?next=%2Fnotes%2F1')
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it('401 본문을 읽다가 취소되면 UNAUTHENTICATED로 지어내지 않고 AbortError로 끝낸다', async () => {
+    window.history.replaceState(null, '', '/notes/1')
+    const res = new Response('{}', { status: 401 })
+    vi.spyOn(res, 'json').mockRejectedValue(new DOMException('aborted', 'AbortError'))
+    fetchMock.mockResolvedValue(res)
+    const err = await rejection(api.get('/notes/1'))
+    expect(err).toBeInstanceOf(DOMException)
+    expect((err as unknown as DOMException).name).toBe('AbortError')
+    expect(redirect).not.toHaveBeenCalled()
   })
 
   it('403 CSRF_INVALID는 이동하지 않는다', async () => {

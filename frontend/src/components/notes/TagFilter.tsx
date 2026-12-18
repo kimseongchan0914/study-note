@@ -21,7 +21,8 @@ export function TagFilter({ selected, onSelect }: TagFilterProps) {
     <div
       role="group"
       aria-label="태그로 거르기"
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] pc:mx-0 pc:flex-wrap pc:overflow-visible pc:px-0"
+      // py-1.5: 가로 스크롤 줄은 세로로도 잘리므로 칩의 44px 누르는 영역(위아래 6px)이 들어갈 여백. PC 줄 간격 12px.
+      className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1.5 [scrollbar-width:none] pc:mx-0 pc:flex-wrap pc:gap-y-3 pc:overflow-visible pc:px-0"
     >
       <Chip label="전체" selected={!selected} onClick={() => onSelect(null)} />
       {tags.map((t) => {

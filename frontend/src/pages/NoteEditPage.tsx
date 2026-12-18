@@ -347,7 +347,7 @@ function NoteForm({ initial, noteId }: { initial: NoteFormValues; noteId: number
                     onPointerEnter={key === 'preview' ? preloadMarkdown : undefined}
                     onFocus={key === 'preview' ? preloadMarkdown : undefined}
                     className={cn(
-                      'h-9 min-w-[72px] rounded-[6px] px-3 text-small transition-colors',
+                      'h-touch min-w-[72px] rounded-[6px] px-3 text-small transition-colors',
                       tab === key ? 'bg-bg font-semibold text-text shadow-sm' : 'text-text-muted hover:text-text',
                     )}
                   >

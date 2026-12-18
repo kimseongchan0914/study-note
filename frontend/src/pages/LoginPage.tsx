@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { api, isApiError } from '../api/client'
+import { api, endLogout, isApiError } from '../api/client'
 import { queries, queryKeys } from '../api/queries'
 import type { LoginRequest, Me } from '../api/types'
 import type { LoginLocationState } from '../components/auth/RequireAuth'
@@ -53,6 +53,7 @@ export function LoginPage() {
     mutationFn: (body: LoginRequest) => api.post<Me>('/auth/login', body),
     onSuccess: (user) => {
       // 이전 세션의 캐시를 지우고 로그인 확인 결과를 넣어 가드가 바로 통과하게 한다.
+      endLogout()
       queryClient.clear()
       queryClient.setQueryData(queryKeys.me, user)
       navigate(target, { replace: true })

@@ -66,7 +66,7 @@ export function setUnauthenticatedHandler(handler: UnauthenticatedHandler): void
  * 401 기본 처리(캐시 비우기 + 로그인 이동) 앞에서 먼저 묻는 가로채기.
  * 하나라도 true를 돌려주면 기본 처리를 하지 않는다(오류는 그대로 throw된다).
  * - 작성/수정 중 입력 보호: 바뀐 내용이 있는 동안 이동을 미루고 화면 안에 안내(useSessionExpiryGuard)
- * - 나중에 같은 자리에: 로그아웃 중 늦게 도착한 401 무시 등(#21 P8)
+ * 로그아웃 진행 중이거나 이미 /login이면 가로채기도 기본 처리도 하지 않는다(handleUnauthenticated, #21 P8).
  */
 export type UnauthenticatedInterceptor = (loginPath: string) => boolean
 
@@ -85,11 +85,57 @@ export function redirectToLogin(loginPath: string): void {
   onUnauthenticated(loginPath)
 }
 
+let loggingOut = false
+/** 서버 로그아웃 요청(POST /api/auth/logout)이 아직 끝나지 않았는지 */
+let logoutRequestPending = false
+/** beginLogout마다 1씩 늘린다. 로그인 확인이 시작된 뒤 새 로그아웃이 시작됐는지 가린다. */
+let logoutEpoch = 0
+
 /**
- * 401 처리 한 번(가로채기 → 없으면 기본 처리). apiRequest가 부르고, 자동 이동을 끈 요청(로그인 확인 me)의
+ * 로그아웃을 시작했다고 알린다. 세션이 살아 있음을 다시 확인할 때까지(endLogout) 늦게 도착한 401
+ * (로그아웃 전에 보낸 요청의 응답)로 "세션 만료" 안내나 로그인 이동을 하지 않는다.
+ */
+export function beginLogout(): void {
+  loggingOut = true
+  logoutRequestPending = true
+  logoutEpoch += 1
+}
+
+/**
+ * 서버 로그아웃 요청이 끝났다고(성공·실패 모두) 알린다. 플래그는 그대로 둔다:
+ * 실패해도 늦은 401이 올 수 있고, 세션이 살아 있으면 다음 로그인 확인 성공이 플래그를 푼다.
+ */
+export function logoutRequestSettled(): void {
+  logoutRequestPending = false
+}
+
+/** 세션이 살아 있음이 확인되면(로그인 성공) 부른다. 이후 401은 다시 세션 만료로 처리한다. */
+export function endLogout(): void {
+  loggingOut = false
+  logoutRequestPending = false
+}
+
+/**
+ * 로그인 확인(GET /api/auth/me)을 시작할 때 부르고, 200을 받으면 돌려받은 함수를 부른다(queries.me).
+ * 로그아웃 POST가 실패해 서버 세션이 살아 있으면 /login의 로그인 확인이 200을 받아 앱으로 돌아가므로,
+ * 그때 플래그를 풀어야 이후 진짜 세션 만료 401이 다시 처리된다.
+ * 서버 로그아웃 요청이 끝나기 전에 시작된 확인은 로그아웃 전 세션의 응답일 수 있어 플래그를 풀지 않는다.
+ */
+export function beginSessionCheck(): () => void {
+  const epoch = logoutEpoch
+  const startedBeforeLogoutSettled = logoutRequestPending
+  return () => {
+    if (!startedBeforeLogoutSettled && epoch === logoutEpoch) endLogout()
+  }
+}
+
+/**
+ * 401 처리 한 번(가로채기 → 없으면 기본 처리). 로그아웃 진행 중이거나 이미 /login이면 아무것도 하지 않는다. apiRequest가 부르고, 자동 이동을 끈 요청(로그인 확인 me)의
  * 401을 화면이 직접 넘길 때도 쓴다(RequireAuth: 이미 로그인 확인이 된 뒤의 401).
  */
 export function handleUnauthenticated(loginPath: string): void {
+  // 로그아웃 뒤 늦은 401·로그인 화면에서 부른 /api/auth/me 401은 정상 흐름이므로 안내도 이동도 하지 않는다.
+  if (loggingOut || window.location.pathname === '/login') return
   for (const interceptor of [...unauthenticatedInterceptors]) {
     if (interceptor(loginPath)) return
   }
@@ -128,7 +174,9 @@ async function parseError(res: Response): Promise<ApiError> {
   let body: Partial<ApiErrorBody> | null = null
   try {
     body = (await res.json()) as Partial<ApiErrorBody>
-  } catch {
+  } catch (e) {
+    // 본문을 읽다가 요청이 취소되면(cancelQueries 등) 상태 코드로 지어낸 오류(401 → UNAUTHENTICATED)가 아니라 취소로 끝낸다.
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
     body = null
   }
   const err = body?.error
@@ -181,9 +229,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (!res.ok) {
     const error = await parseError(res)
     if (error.status === 401 && error.code === 'UNAUTHENTICATED' && options.redirectOnUnauthenticated !== false) {
-      const here = currentPath()
-      // 로그인 화면에서 부른 /api/auth/me 401은 정상 흐름이므로 다시 보내지 않는다.
-      if (window.location.pathname !== '/login') handleUnauthenticated(loginPathFor(here))
+      handleUnauthenticated(loginPathFor(currentPath()))
     }
     throw error
   }

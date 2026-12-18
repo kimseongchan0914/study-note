@@ -180,6 +180,14 @@ describe('태그 입력', () => {
     expect(chips()).toEqual(['a'])
   })
 
+  it('태그 상자 빈 곳을 눌러도 입력 칸에 포커스(누르는 영역 = 48px 상자)', async () => {
+    const { user } = await openNew()
+    const box = tagInput().parentElement!
+    expect(box.className).toContain('min-h-tap')
+    await user.click(box)
+    expect(tagInput()).toHaveFocus()
+  })
+
   it('한 태그 30자까지(입력 칸 maxLength), 10개가 차면 입력 칸이 막히고 안내', async () => {
     const { user } = await openNew()
     expect(tagInput()).toHaveAttribute('maxLength', '30')
@@ -234,6 +242,7 @@ describe('쓰기 | 미리보기 탭', () => {
     const tablist = screen.getByRole('tablist', { name: '본문 보기' })
     const [write, preview] = within(tablist).getAllByRole('tab')
     expect(write).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id)
+    for (const tab of [write, preview]) expect(tab.className).toContain('h-touch') // 터치 최소 44px
 
     await user.click(preview)
     expect(await screen.findByText(EMPTY_PREVIEW)).toBeInTheDocument()
