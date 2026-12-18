@@ -1,5 +1,6 @@
 import type { AiUsage, QuizView } from '../api/types'
-import { formatResetTime, isPast } from './time'
+import { quizUsageLimitText } from './aiUsage'
+import { isPast } from './time'
 
 /**
  * 상세 퀴즈 카드 문구·판단(DESIGN 3.4 퀴즈 카드 표). 화면 없이 테스트할 수 있게 순수 함수로 둔다.
@@ -17,14 +18,11 @@ export function quizRegeneratingText(n: number): string {
 }
 
 /**
- * LIMITED이고 아직 막혀 있을 때 상태 줄 문구. 시각은 usage.resetAt(한국 시간).
- * quiz가 없으면 "퀴즈를", 있으면 "새 퀴즈를". 시각을 모르면(usage 못 읽음) 시각 부분만 뺀다.
+ * LIMITED이고 아직 막혀 있을 때 상태 줄 문구(DESIGN v0.9: 기능 기준 문구, quiz 유무와 상관없이 같음).
+ * 시각은 usage.resetAt(한국 시간). 시각을 모르면(usage 못 읽음) 시각 부분만 뺀다.
  */
-export function quizLimitText(hasQuiz: boolean, resetAt: string | null | undefined): string {
-  const time = formatResetTime(resetAt)
-  const head = '오늘 AI 사용량을 다 썼어요.'
-  if (!time) return head
-  return `${head} ${time}에 ${hasQuiz ? '새 퀴즈를' : '퀴즈를'} 만들 수 있어요.`
+export function quizLimitText(resetAt: string | null | undefined): string {
+  return quizUsageLimitText(resetAt)
 }
 
 /** LIMITED에서 한도가 풀렸을 때 문구 */

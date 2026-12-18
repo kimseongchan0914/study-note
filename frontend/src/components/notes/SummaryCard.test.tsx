@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { delay, http, HttpResponse } from 'msw'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiUsage, FailReason, SummaryStatus } from '../../api/types'
 import * as db from '../../mocks/db'
 import { errorResponse, resetMockState } from '../../mocks/handlers'
@@ -205,5 +205,66 @@ describe('다시 생성(POST …/summary/regenerate)', () => {
     const text = container.textContent ?? ''
     expect(text).not.toMatch(/17|23/)
     expect(text).not.toMatch(/\d+\s*\/\s*\d+\s*회/)
+  })
+})
+
+describe('429 안내 줄 유지(DESIGN v0.9)', () => {
+  const SUMMARY_LIMIT = '오늘 요약에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'
+
+  afterEach(() => {
+    vi.useRealTimers()
+    server.events.removeAllListeners('request:start')
+  })
+
+  function rejectOnce(reason: 'DAILY' | 'PROVIDER') {
+    server.use(
+      http.post(
+        '/api/notes/:id/summary/regenerate',
+        () => errorResponse(429, 'AI_LIMIT_REACHED', 'x', { meta: { reason, resetAt: '2026-12-13T08:00:00Z' } }),
+        { once: true },
+      ),
+    )
+  }
+
+  it.each(['DAILY', 'PROVIDER'] as const)('429 %s 줄은 3초 폴링 뒤에도 남는다', async (reason) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    rejectOnce(reason)
+    const note = noteWith('FAILED', { failReason: 'AI_TEMPORARY' })
+    // 퀴즈가 만드는 중이라 상세가 3초마다 다시 읽힌다(notePollInterval)
+    note.quizGen = { status: 'GENERATING', failReason: null, startedAt: FAR_FUTURE }
+    let noteGets = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && new URL(request.url).pathname === `/api/notes/${note.id}`) noteGets++
+    })
+    renderApp(`/notes/${note.id}`)
+    const card = await summaryCard()
+    await within(card).findByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 생성' }))
+    expect(await within(card).findByText(SUMMARY_LIMIT)).toBeInTheDocument()
+
+    const before = noteGets
+    await vi.advanceTimersByTimeAsync(3_500)
+    await waitFor(() => expect(noteGets).toBeGreaterThan(before))
+    await vi.advanceTimersByTimeAsync(3_500)
+    await waitFor(() => expect(noteGets).toBeGreaterThan(before + 1))
+    expect(within(card).getByText(SUMMARY_LIMIT)).toBeInTheDocument()
+  })
+
+  it('"다시 생성"을 다시 누르면 사라진다', async () => {
+    const user = userEvent.setup()
+    server.use(http.post('/api/notes/:id/summary/regenerate', async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    }))
+    rejectOnce('DAILY')
+    const note = noteWith('FAILED', { failReason: 'AI_TEMPORARY' })
+    renderApp(`/notes/${note.id}`)
+    const card = await summaryCard()
+    await within(card).findByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 생성' }))
+    expect(await within(card).findByText(SUMMARY_LIMIT)).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: '다시 생성' }))
+    await waitFor(() => expect(within(card).queryByText(SUMMARY_LIMIT)).toBeNull())
   })
 })

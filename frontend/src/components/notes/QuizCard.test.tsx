@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { delay, http, HttpResponse } from 'msw'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../api/queries'
 import type { AiUsage } from '../../api/types'
 import * as db from '../../mocks/db'
@@ -13,6 +13,8 @@ import { currentPath, renderApp } from '../../test/renderApp'
 const server = setupMockServer()
 /** 시드 노트 4: 본문 800자 이상(5문항), 최근 시도 4/5 · 어제 */
 const NOTE = 4
+/** 퀴즈 카드 LIMITED·요청 시점 429(DAILY·PROVIDER) 문구(DESIGN v0.9) */
+const QUIZ_LIMIT = '오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'
 
 beforeEach(() => {
   resetMockState({ loggedIn: true })
@@ -73,10 +75,10 @@ describe('퀴즈 카드 9가지 조합(DESIGN 3.4, MSW quiz-* 시나리오)', ()
     await waitFor(() => expect(within(card).queryByText(/남음/)).toBeNull())
   })
 
-  it('④ quiz 없음 + LIMITED(막힘): "…오후 5시에 퀴즈를 만들 수 있어요.", 버튼 없음', async () => {
+  it('④ quiz 없음 + LIMITED(막힘): "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에…", 버튼 없음', async () => {
     renderWith('quiz-limited')
     const card = await quizCard()
-    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 퀴즈를 만들 수 있어요.')).toBeInTheDocument()
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
     expect(within(card).queryByRole('button')).toBeNull()
   })
 
@@ -128,10 +130,10 @@ describe('퀴즈 카드 9가지 조합(DESIGN 3.4, MSW quiz-* 시나리오)', ()
     expect(await within(card).findAllByText('오늘 다시 만들기 3번 남음')).toHaveLength(2)
   })
 
-  it('⑨ quiz 있음 + LIMITED(막힘): "퀴즈 풀기" + "…오후 5시에 새 퀴즈를 만들 수 있어요.", 상태 줄 버튼 없음', async () => {
+  it('⑨ quiz 있음 + LIMITED(막힘): "퀴즈 풀기" + "오늘 퀴즈 만들기에 쓸 AI 사용량을…", 상태 줄 버튼 없음', async () => {
     renderWith('quiz-regen-limited')
     const card = await quizCard()
-    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 새 퀴즈를 만들 수 있어요.')).toBeInTheDocument()
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeInTheDocument()
     expect(within(card).getAllByRole('button')).toHaveLength(1)
   })
@@ -287,7 +289,7 @@ describe('요청 시점 429·오류(DESIGN 4장)', () => {
     )
   }
 
-  it('429 DAILY: 카드 상태 그대로 + "오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요." + usage 다시 읽기', async () => {
+  it('429 DAILY: 카드 상태 그대로 + "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에…" + usage 다시 읽기', async () => {
     const user = userEvent.setup()
     reject('DAILY')
     let usageGets = 0
@@ -300,7 +302,7 @@ describe('요청 시점 429·오류(DESIGN 4장)', () => {
     // 진행 중인 요청을 그대로 써서 요청 수가 1에 머문다(부하가 높을 때만 실패하던 원인, #21 P8).
     await waitFor(() => expect(queryClient.getQueryData(queryKeys.aiUsage)).toBeDefined())
     await user.click(await within(card).findByRole('button', { name: '퀴즈 풀기' }))
-    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: '퀴즈 풀기' })).toBeEnabled()
     expect(within(card).getByText('5문항 퀴즈')).toBeInTheDocument()
     await waitFor(() => expect(usageGets).toBeGreaterThanOrEqual(2))
@@ -313,11 +315,11 @@ describe('요청 시점 429·오류(DESIGN 4장)', () => {
     await within(card).findByText('오늘 다시 만들기 3번 남음')
     setScenario('quiz-blocked')
     await user.click(within(card).getByRole('button', { name: '퀴즈 다시 만들기' }))
-    expect(await within(card).findByText('오늘 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
     expect(within(card).getByText('오래됨')).toBeInTheDocument()
   })
 
-  it('429 REGEN: "오늘 다시 만들기를 다 썼어요. {시각}에…" + 세는 버튼 비활성, 상세를 다시 읽으면 안내 줄은 사라진다', async () => {
+  it('429 REGEN: "오늘 다시 만들기를 다 썼어요. {시각}에…" + 세는 버튼 비활성, 상세를 다시 읽어도 안내 줄은 남는다', async () => {
     const user = userEvent.setup()
     reject('REGEN')
     const { queryClient } = renderWith('quiz-regen-failed')
@@ -329,8 +331,9 @@ describe('요청 시점 429·오류(DESIGN 4장)', () => {
     expect(within(card).getByRole('button', { name: '퀴즈 다시 만들기' })).toBeDisabled()
     expect(within(card).getByRole('button', { name: '그대로 풀기' })).toBeEnabled()
 
+    // 429 안내 줄은 상세를 다시 읽어도(폴링) 남는다(DESIGN v0.9)
     await queryClient.refetchQueries({ queryKey: queryKeys.note(NOTE) })
-    await waitFor(() => expect(within(card).queryByText(/에 다시 쓸 수 있어요/)).toBeNull())
+    expect(within(card).getByText('오늘 다시 만들기를 다 썼어요. 오후 5시에 다시 쓸 수 있어요.')).toBeInTheDocument()
   })
 
   it('그 밖 오류(500): 오류 톤 "문제가 생겼어요. 다시 시도해 주세요." 카드 상태 그대로', async () => {
@@ -364,5 +367,81 @@ describe('생성이 끝나면 카드가 바뀐다(상세 폴링)', () => {
     expect(await within(card).findByRole('button', { name: '퀴즈 풀기' })).toBeInTheDocument()
     expect(within(card).getByRole('heading', { name: '복습 퀴즈 · 5문항' })).toBeInTheDocument()
     expect(within(card).queryByText(/만들고 있어요/)).toBeNull()
+  })
+})
+
+describe('429 안내 줄 유지(DESIGN v0.9)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function rejectOnce(reason: 'DAILY' | 'PROVIDER') {
+    server.use(
+      http.post(
+        '/api/notes/:id/quiz',
+        () => errorResponse(429, 'AI_LIMIT_REACHED', 'x', { meta: { reason, resetAt: '2026-12-13T08:00:00Z' } }),
+        { once: true },
+      ),
+    )
+  }
+
+  it.each(['DAILY', 'PROVIDER'] as const)('429 %s 줄은 3초 폴링 뒤에도 남는다', async (reason) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    rejectOnce(reason)
+    setScenario('quiz-regen-failed')
+    // 요약이 만드는 중이라 상세가 3초마다 다시 읽힌다(notePollInterval)
+    const stored = db.findNote(NOTE)!
+    stored.summary = { ...stored.summary, status: 'PENDING', lines: null, failReason: null, startedAt: Number.MAX_SAFE_INTEGER }
+    let noteGets = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && new URL(request.url).pathname === `/api/notes/${NOTE}`) noteGets++
+    })
+    renderApp(`/notes/${NOTE}`)
+    const card = await quizCard()
+    await within(card).findAllByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 시도' }))
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
+
+    const before = noteGets
+    await vi.advanceTimersByTimeAsync(3_500)
+    await waitFor(() => expect(noteGets).toBeGreaterThan(before))
+    await vi.advanceTimersByTimeAsync(3_500)
+    await waitFor(() => expect(noteGets).toBeGreaterThan(before + 1))
+    expect(within(card).getByText(QUIZ_LIMIT)).toBeInTheDocument()
+  })
+
+  it('이 카드의 다른 AI 버튼을 누르면 사라진다', async () => {
+    const user = userEvent.setup()
+    rejectOnce('DAILY')
+    // 두 번째 요청은 끝나지 않게 해 "누르는 순간" 지워지는지 본다
+    server.use(http.post('/api/notes/:id/quiz', async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    }))
+    rejectOnce('DAILY')
+    renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    await within(card).findAllByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 시도' }))
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: '퀴즈 다시 만들기' }))
+    await waitFor(() => expect(within(card).queryByText(QUIZ_LIMIT)).toBeNull())
+  })
+
+  it('화면을 떠났다 돌아오면 사라진다', async () => {
+    const user = userEvent.setup()
+    rejectOnce('DAILY')
+    const { router } = renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    await within(card).findAllByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 시도' }))
+    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    await router.navigate('/notes')
+    await waitFor(() => expect(screen.queryByRole('region', { name: '퀴즈' })).toBeNull())
+    await router.navigate(`/notes/${NOTE}`)
+    const again = await quizCard()
+    await within(again).findAllByText('오늘 다시 만들기 3번 남음')
+    expect(within(again).queryByText(QUIZ_LIMIT)).toBeNull()
   })
 })

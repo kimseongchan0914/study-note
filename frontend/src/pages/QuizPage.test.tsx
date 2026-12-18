@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../api/queries'
 import type { Attempt } from '../api/types'
@@ -237,12 +237,12 @@ describe('풀 퀴즈가 없을 때', () => {
     expect(await screen.findByRole('button', { name: '퀴즈 만들기' })).toBeInTheDocument()
   })
 
-  it('"퀴즈 만들기" 429 DAILY: v0.5 문구, 화면은 그대로', async () => {
+  it('"퀴즈 만들기" 429 DAILY: 퀴즈 한도 문구(v0.9), 화면은 그대로', async () => {
     setScenario('quiz-limited')
     const user = userEvent.setup()
     renderApp(`/notes/${NOTE}/quiz`)
     await user.click(await screen.findByRole('button', { name: '퀴즈 만들기' }))
-    expect(await screen.findByText(/^오늘 AI 사용량을 다 썼어요\. 오후 5시에 다시 쓸 수 있어요\.$/)).toBeInTheDocument()
+    expect(await screen.findByText(/^오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요\. 오후 5시에 다시 쓸 수 있어요\.$/)).toBeInTheDocument()
     expect(screen.getByText('아직 풀 수 있는 퀴즈가 없어요')).toBeInTheDocument()
   })
 
@@ -348,5 +348,75 @@ describe('나가기 경고·세션 만료(DESIGN 3.3·3.5)', () => {
     await waitFor(() => expect(visited.some((p) => p.startsWith('/login'))).toBe(true))
     unsubscribe()
     expect(screen.queryByText(/로그인이 만료됐어요/)).toBeNull()
+  })
+})
+
+describe('풀 퀴즈 없음 화면 "퀴즈 만들기" 429 안내 줄(DESIGN v0.9)', () => {
+  const QUIZ_LIMIT = '오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function rejectOnce(reason: 'DAILY' | 'PROVIDER') {
+    server.use(
+      http.post(
+        '/api/notes/:id/quiz',
+        () => errorResponse(429, 'AI_LIMIT_REACHED', 'x', { meta: { reason, resetAt: '2026-12-13T08:00:00Z' } }),
+        { once: true },
+      ),
+    )
+  }
+
+  it.each(['DAILY', 'PROVIDER'] as const)('429 %s: 퀴즈 카드와 같은 경고 톤 문구, 3초 지나 다시 읽어도 남는다', async (reason) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    rejectOnce(reason)
+    setScenario('quiz-failed')
+    const { queryClient } = renderApp(`/notes/${NOTE}/quiz`)
+    await user.click(await screen.findByRole('button', { name: '퀴즈 만들기' }))
+    expect(await screen.findByText(QUIZ_LIMIT)).toBeInTheDocument()
+
+    // 이 화면의 폴링(quizPollInterval)과 같은 다시 읽기: 3초를 넘기고 퀴즈 화면 데이터를 새로 받아도 줄은 남는다.
+    let quizGets = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && new URL(request.url).pathname === `/api/notes/${NOTE}/quiz`) quizGets++
+    })
+    await vi.advanceTimersByTimeAsync(3_500)
+    await queryClient.refetchQueries({ queryKey: queryKeys.quiz(NOTE) })
+    expect(quizGets).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(QUIZ_LIMIT)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '퀴즈 만들기' })).toBeEnabled()
+  })
+
+  it('"퀴즈 만들기"를 다시 누르면 사라진다', async () => {
+    server.use(
+      http.post('/api/notes/:id/quiz', async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    rejectOnce('DAILY')
+    setScenario('quiz-failed')
+    const user = userEvent.setup()
+    renderApp(`/notes/${NOTE}/quiz`)
+    await user.click(await screen.findByRole('button', { name: '퀴즈 만들기' }))
+    expect(await screen.findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '퀴즈 만들기' }))
+    await waitFor(() => expect(screen.queryByText(QUIZ_LIMIT)).toBeNull())
+  })
+
+  it('화면을 떠났다 돌아오면 사라진다', async () => {
+    rejectOnce('DAILY')
+    setScenario('quiz-failed')
+    const user = userEvent.setup()
+    const { router } = renderApp(`/notes/${NOTE}/quiz`)
+    await user.click(await screen.findByRole('button', { name: '퀴즈 만들기' }))
+    expect(await screen.findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    await router.navigate(`/notes/${NOTE}`)
+    await screen.findByRole('region', { name: '퀴즈' })
+    await router.navigate(`/notes/${NOTE}/quiz`)
+    expect(await screen.findByRole('button', { name: '퀴즈 만들기' })).toBeInTheDocument()
+    expect(screen.queryByText(QUIZ_LIMIT)).toBeNull()
   })
 })

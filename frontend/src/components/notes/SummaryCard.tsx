@@ -23,15 +23,18 @@ export { REGEN_EXHAUSTED_TEXT } from './RegenButton'
 interface Notice {
   tone: 'warning' | 'danger'
   text: string
-  /** 이 안내를 띄울 때의 상세 dataUpdatedAt. 상세를 다시 읽으면(새로고침·폴링) 사라진다. */
-  at: number
+  /**
+   * danger: 띄울 때의 상세 dataUpdatedAt. 상세를 다시 읽으면(폴링) 사라진다.
+   * null(429 안내 줄): 폴링으로는 지우지 않는다. 이 카드의 AI 버튼을 다시 누르거나 화면을 떠나면(새로고침 포함) 사라진다(DESIGN v0.9).
+   */
+  at: number | null
 }
 
 type SummaryNote = Pick<NoteDetail, 'id' | 'createdAt' | 'updatedAt' | 'summary'>
 
 interface SummaryCardProps {
   note: SummaryNote
-  /** 상세 쿼리의 dataUpdatedAt(429 안내 줄을 다음 읽기 때 지우는 데 씀) */
+  /** 상세 쿼리의 dataUpdatedAt(danger 안내 줄을 다음 읽기 때 지우는 데 씀. 429 줄은 남긴다) */
   dataUpdatedAt: number
 }
 
@@ -50,6 +53,8 @@ export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
 
   const regenerate = useMutation({
     mutationFn: () => api.post<SummaryRegenerateResponse>(`/notes/${note.id}/summary/regenerate`),
+    // 이 카드의 AI 버튼을 누르면 앞서 보이던 안내 줄(429 포함)을 지운다.
+    onMutate: () => setNotice(null),
     onSuccess: () => {
       setNotice(null)
       // 바로 생성 중 카드로 바꾸고(깜빡임 없이) 상세를 다시 읽어 폴링을 시작한다. 남은 횟수가 바뀌므로 usage도.
@@ -66,15 +71,14 @@ export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
         const { reason, resetAt } = error.meta ?? {}
         // DAILY·PROVIDER 뒤 usage 다시 읽기는 MutationCache 전역(createQueryClient)이 한다.
         if (reason === 'REGEN') setRegenRejected(true)
-        const text = reason === 'REGEN' ? aiLimitMessage('REGEN', resetAt) : summaryLimitText(typeof resetAt === 'string' ? resetAt : usage?.resetAt)
-        setNotice({ tone: 'warning', text, at: dataUpdatedAt })
+        setNotice({ tone: 'warning', text: aiLimitMessage('summary', reason, resetAt ?? usage?.resetAt), at: null })
         return
       }
       setNotice({ tone: 'danger', text: describeError(error).message ?? '', at: dataUpdatedAt })
     },
   })
 
-  const shownNotice = notice && notice.at === dataUpdatedAt ? notice : null
+  const shownNotice = notice && (notice.at === null || notice.at === dataUpdatedAt) ? notice : null
   const regenButton = (
     <RegenButton
       label="다시 생성"
