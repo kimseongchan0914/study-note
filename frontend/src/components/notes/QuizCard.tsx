@@ -246,9 +246,8 @@ function StatusLine({
       </Line>
     )
   }
-  // quiz가 없으면 풀기 영역이 비어 제목 바로 아래라 구분선을 두지 않는다(Chloe v0.9 스크린샷 리뷰).
   return (
-    <Line divider={hasQuiz}>
+    <Line>
       <p className="flex items-start gap-2 text-small text-warning">
         <span aria-hidden="true" className="shrink-0">
           ⚠
@@ -259,7 +258,7 @@ function StatusLine({
   )
 }
 
-/** 카드 안 구분선 아래 상태 줄. divider=false면 구분선 없이 간격만. */
-function Line({ children, divider = true }: { children: ReactNode; divider?: boolean }) {
-  return <div className={cn('mt-3', divider && 'border-t border-border pt-3')}>{children}</div>
+/** 카드 안 구분선 아래 상태 줄 */
+function Line({ children }: { children: ReactNode }) {
+  return <div className="mt-3 border-t border-border pt-3">{children}</div>
 }
