@@ -1,8 +1,9 @@
-# study-note 디자인 (v0.8)
+# study-note 디자인 (v0.9)
 
 작성: Chloe · 2026-12-07 · 근거: docs/PRD.md v1.0, Iris AI 설계 · 상태: 설계 회의 확정 API(v1.0) 반영
 
 변경
+- v0.9: 카드 안 한도 문구를 기능 기준으로 통일(요약·퀴즈), 요청 시 429 안내 줄은 폴링으로 지우지 않음, "최근 n/N" 링크는 최근 시도만 있으면 보임.
 - v0.8: 작성 중 세션 만료 규칙이 어떤 요청의 401에든(백그라운드 로그인 확인 포함) 적용됨을 명시.
 - v0.7: 작성 중 세션 만료 규칙 보완(배너 모양을 둘 다 막힘 한도 배너와 같게, 기준을 저장하지 않은 변경으로, "다시 로그인"도 나가기 경고를 거침).
 - v0.6: 작성·수정 화면 문구 추가(저장 토스트, 빈 미리보기, 태그 개수, 안전하지 않은 이미지 주소, 작성 중 세션 만료).
@@ -89,7 +90,7 @@
 | 생성 중(PENDING) | 제목 "AI 요약" + 줄 스켈레톤 3개 + "요약을 만들고 있어요" (3초마다 다시 확인) |
 | 완료(DONE) | 3~5개 항목(마크다운 렌더러) |
 | 실패(FAILED) | 오류 톤 "요약을 만들지 못했어요" + failReason 문구(4장 표) + "다시 생성" 버튼(`POST …/summary/regenerate`, 재생성 횟수에 셈) |
-| 한도 초과(LIMITED) | 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 다시 만들 수 있어요." 한도가 아직 막혀 있으면(`usage.summaryBlocked == true`) 버튼 없음. 풀렸으면(`summaryBlocked == false`, 또는 지금이 `resetAt` 이후) 문구를 "이제 다시 만들 수 있어요"로 바꾸고 "다시 생성" 버튼을 보인다(서버는 저절로 다시 만들지 않으므로). |
+| 한도 초과(LIMITED) | 경고 톤 "오늘 요약에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요." 한도가 아직 막혀 있으면(`usage.summaryBlocked == true`) 버튼 없음. 풀렸으면(`summaryBlocked == false`, 또는 지금이 `resetAt` 이후) 문구를 "이제 다시 만들 수 있어요"로 바꾸고 "다시 생성" 버튼을 보인다(서버는 저절로 다시 만들지 않으므로). |
 | 설정 오류 | "AI 설정에 문제가 있어요" (버튼 없음) |
 
 - 퀴즈 카드: API의 `quiz`(지금 풀 수 있는 퀴즈, 없으면 null)와 `quizGeneration.status`(IDLE·GENERATING·FAILED·LIMITED)를 조합한다. 카드는 위쪽 "풀기 영역"과 아래쪽 "만들기 상태 줄" 두 부분으로 나눈다. 풀기 영역은 `quiz`만 보고, 상태 줄은 `quizGeneration`만 본다.
@@ -99,13 +100,14 @@
 | null | IDLE | "{expectedQuestionCount}문항 퀴즈" + 주 버튼 "퀴즈 풀기"(누르면 생성 시작) | 없음 |
 | null | GENERATING | 버튼 없음 | 스피너 + "{n}문항을 만들고 있어요 (최대 30초)" |
 | null | FAILED | 버튼 없음 | 오류 톤 failReason 문구 + "다시 시도"(`POST …/quiz {regenerate:false}`, 횟수에 안 셈) |
-| null | LIMITED | 버튼 없음 | `quizBlocked == true`: 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 퀴즈를 만들 수 있어요." 버튼 없음. `quizBlocked == false`(또는 `resetAt` 이후): "이제 퀴즈를 만들 수 있어요" + "퀴즈 만들기"(`{regenerate:false}`, 횟수에 안 셈) |
+| null | LIMITED | 버튼 없음 | `quizBlocked == true`: 경고 톤 "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요." 버튼 없음. `quizBlocked == false`(또는 `resetAt` 이후): "이제 퀴즈를 만들 수 있어요" + "퀴즈 만들기"(`{regenerate:false}`, 횟수에 안 셈) |
 | 있음, stale=false | IDLE | 주 버튼 "퀴즈 풀기" + "최근 4/5 · 어제"(누르면 그 결과) | 없음 |
 | 있음, stale=true | IDLE | 경고 배지 "오래됨" + "노트가 바뀌어 퀴즈가 예전 내용 기준이에요" + 보조 "퀴즈 다시 만들기"(`{regenerate:true}`, 횟수에 셈) + 텍스트 버튼 "그대로 풀기" | 없음 |
 | 있음 | GENERATING | 보조 버튼 "지금 퀴즈 풀기"(오래됨 배지 유지) | 스피너 + "새 {n}문항 퀴즈를 만들고 있어요. 지금 퀴즈는 계속 풀 수 있어요." |
 | 있음 | FAILED | 위 IDLE 행과 같음 | 오류 톤 "새 퀴즈를 만들지 못했어요" + failReason 문구 + "다시 시도"(`{regenerate:true}`, 횟수에 셈) |
-| 있음 | LIMITED | 위 IDLE 행과 같음 | `quizBlocked == true`: 경고 톤 "오늘 AI 사용량을 다 썼어요. {시각}에 새 퀴즈를 만들 수 있어요." 버튼 없음. `quizBlocked == false`(또는 `resetAt` 이후): "이제 새 퀴즈를 만들 수 있어요" + "다시 시도"(`{regenerate:true}`, 횟수에 셈) |
+| 있음 | LIMITED | 위 IDLE 행과 같음 | `quizBlocked == true`: 경고 톤 "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요." 버튼 없음. `quizBlocked == false`(또는 `resetAt` 이후): "이제 새 퀴즈를 만들 수 있어요" + "다시 시도"(`{regenerate:true}`, 횟수에 셈) |
 
+- "최근 {점수}/{문항 수} · {날짜}" 링크(최근 결과로 이동)는 퀴즈 유무와 상관없이 최근 시도(lastAttempt)가 있으면 보인다.
 - 상태 줄은 카드 안 구분선 아래 한 줄(휴대폰에서 두 줄까지)로 두고, 풀기 영역의 버튼 위치는 상태와 상관없이 고정한다(레이아웃이 튀지 않게).
 - 생성 중 문구의 문항 수는 `expectedQuestionCount`(3 또는 5)를 쓴다.
 - 남은 횟수 표시: 재생성 횟수에 세는 버튼(요약 "다시 생성" 전부, 퀴즈 `{regenerate:true}` 버튼인 "퀴즈 다시 만들기"와 quiz가 있을 때의 "다시 시도") 바로 아래에만 "오늘 다시 만들기 {regenLimit-regenUsed}번 남음"(요약·퀴즈 합산, 기본값은 ARCHITECTURE.md §8)을 작게 붙인다. 횟수에 안 세는 버튼(첫 "퀴즈 풀기", quiz가 null일 때의 "다시 시도"·"퀴즈 만들기")에는 붙이지 않는다. 남은 횟수가 0이면 세는 버튼만 비활성 + "오늘 다시 만들기를 다 썼어요". 재생성 횟수는 요청 시점에 버튼 한 번당 1로 세므로(`regenUsed`) 남은 횟수로 보여도 된다. 하루 AI 사용량(`used`/`limit`)은 호출 수라 숫자로 보이지 않는다.
@@ -138,8 +140,8 @@
 - 토스트: 화면 아래(휴대폰은 하단 고정 바 위), 4초 뒤 사라짐. 저장·삭제 성공과 일시 오류에만 쓴다.
 - AI 한도 초과 배너(목록 위, 경고 톤): "오늘 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요. 노트 쓰기와 퀴즈 풀기는 계속 돼요." {시각}은 `resetAt`을 한국 시간으로 바꾼 값(오후 5시, 서머타임 기간 오후 4시).
 - AI 오류는 두 경로로 온다.
-  - 생성 요청 순간 이미 막혀 있으면 HTTP 429 `AI_LIMIT_REACHED`(meta.reason, meta.resetAt). 이때 서버의 요약·퀴즈 상태는 바뀌지 않는다. 화면도 카드 상태를 바꾸지 않고, 누른 버튼이 있는 카드 안에 경고 톤 안내 줄만 잠깐(그 화면에 있는 동안, 새로고침·폴링하면 사라짐) 보인다. 기존 요약·퀴즈와 버튼은 그대로 둔다.
-    - reason DAILY·PROVIDER: "오늘 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요." 그리고 usage를 다시 읽어 카드·버튼 상태를 갱신한다.
+  - 생성 요청 순간 이미 막혀 있으면 HTTP 429 `AI_LIMIT_REACHED`(meta.reason, meta.resetAt). 이때 서버의 요약·퀴즈 상태는 바뀌지 않는다. 화면도 카드 상태를 바꾸지 않고, 누른 버튼이 있는 카드 안에 경고 톤 안내 줄만 보인다. 안내 줄은 그 화면에 있는 동안 계속 보이고, 그 카드에서 다른 AI 버튼을 누르거나 화면을 떠나거나 새로고침하면 사라진다. 폴링으로는 지우지 않는다. 기존 요약·퀴즈와 버튼은 그대로 둔다.
+    - reason DAILY·PROVIDER: 누른 버튼이 있는 카드 기준으로 위 두 문구 중 하나(요약 카드 "오늘 요약에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요.", 퀴즈 카드 "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요."). 그리고 usage를 다시 읽어 카드·버튼 상태를 갱신한다.
     - reason REGEN: "오늘 다시 만들기를 다 썼어요. {시각}에 다시 쓸 수 있어요." 세는 버튼만 비활성으로 바꾼다.
   - 생성 도중 실패하면 카드의 status(FAILED|LIMITED)와 failReason으로 오고, 3.4 표의 카드 상태로 보여 준다.
 - AI 사용량은 `GET /api/ai/usage`(used, limit, regenUsed, regenLimit, resetAt, blocked, summaryBlocked, quizBlocked, blockedReason)로 목록·상세 진입 때 읽는다. 요약 카드는 `summaryBlocked`, 퀴즈 카드는 `quizBlocked`만 보고 각자 한도 안내를 보인다. `blocked`는 둘 다 막혔을 때만 true이며 목록 배너에만 쓴다. `used`·`limit`은 화면에 숫자로 보이지 않는다(호출 수라 작업 수로 읽히지 않게). 화면은 `blocked`·`summaryBlocked`·`quizBlocked`·`resetAt`과 재생성 횟수(`regenUsed`·`regenLimit`)만 쓴다.
@@ -147,7 +149,7 @@
 
 | 코드 | 문구 | 버튼 |
 |---|---|---|
-| AI_LIMIT_REACHED (reason DAILY·PROVIDER) | 오늘 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요. | 없음 |
+| AI_LIMIT_REACHED (reason DAILY·PROVIDER) | 누른 버튼이 있는 카드 기준으로 위 두 문구 중 하나(요약 카드 "오늘 요약에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요.", 퀴즈 카드 "오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. {시각}에 다시 쓸 수 있어요.") | 없음 |
 | AI_LIMIT_REACHED (reason REGEN) | 오늘 다시 만들기를 다 썼어요. {시각}에 다시 쓸 수 있어요. | 없음 |
 | AI_INVALID_OUTPUT | AI가 노트에 맞는 결과를 만들지 못했어요. | 다시 생성 |
 | AI_TEMPORARY | AI가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요. | 다시 시도 |
