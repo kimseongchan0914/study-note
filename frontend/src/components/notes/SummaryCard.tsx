@@ -19,23 +19,20 @@ export const SUMMARY_FAILED_TITLE = '요약을 만들지 못했어요'
 export const SUMMARY_UNBLOCKED_TEXT = '이제 다시 만들 수 있어요'
 export { REGEN_EXHAUSTED_TEXT } from './RegenButton'
 
-/** "다시 생성"을 눌렀을 때 카드 안에 잠깐 보이는 안내 줄(DESIGN 4장). 카드 상태는 바꾸지 않는다. */
+/**
+ * "다시 생성"을 눌렀을 때 카드 안에 보이는 안내 줄(DESIGN v0.9 4장). 카드 상태는 바꾸지 않는다.
+ * 429(warning)든 그 밖 오류(danger)든 상세 폴링으로는 지우지 않고, "다시 생성"을 다시 누르거나
+ * 화면을 떠나면(새로고침 포함) 사라진다.
+ */
 interface Notice {
   tone: 'warning' | 'danger'
   text: string
-  /**
-   * danger: 띄울 때의 상세 dataUpdatedAt. 상세를 다시 읽으면(폴링) 사라진다.
-   * null(429 안내 줄): 폴링으로는 지우지 않는다. 이 카드의 AI 버튼을 다시 누르거나 화면을 떠나면(새로고침 포함) 사라진다(DESIGN v0.9).
-   */
-  at: number | null
 }
 
 type SummaryNote = Pick<NoteDetail, 'id' | 'createdAt' | 'updatedAt' | 'summary'>
 
 interface SummaryCardProps {
   note: SummaryNote
-  /** 상세 쿼리의 dataUpdatedAt(danger 안내 줄을 다음 읽기 때 지우는 데 씀. 429 줄은 남긴다) */
-  dataUpdatedAt: number
 }
 
 /**
@@ -43,7 +40,7 @@ interface SummaryCardProps {
  * - 하루 AI 사용량 숫자(used/limit)는 어디에도 쓰지 않는다(DESIGN v0.5). 남은 다시 만들기 횟수만 "다시 생성" 아래에.
  * - 폴링은 상세 쿼리(NoteDetailPage)가 한다. 이 카드는 받은 상태만 그린다.
  */
-export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
+export function SummaryCard({ note }: SummaryCardProps) {
   const { summary } = note
   const usage = useAiUsage().data
   const queryClient = useQueryClient()
@@ -53,7 +50,7 @@ export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
 
   const regenerate = useMutation({
     mutationFn: () => api.post<SummaryRegenerateResponse>(`/notes/${note.id}/summary/regenerate`),
-    // 이 카드의 AI 버튼을 누르면 앞서 보이던 안내 줄(429 포함)을 지운다.
+    // 이 카드의 AI 버튼을 누르면 앞서 보이던 안내 줄(429·그 밖 오류)을 지운다.
     onMutate: () => setNotice(null),
     onSuccess: () => {
       setNotice(null)
@@ -71,14 +68,13 @@ export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
         const { reason, resetAt } = error.meta ?? {}
         // DAILY·PROVIDER 뒤 usage 다시 읽기는 MutationCache 전역(createQueryClient)이 한다.
         if (reason === 'REGEN') setRegenRejected(true)
-        setNotice({ tone: 'warning', text: aiLimitMessage('summary', reason, resetAt ?? usage?.resetAt), at: null })
+        setNotice({ tone: 'warning', text: aiLimitMessage('summary', reason, resetAt ?? usage?.resetAt) })
         return
       }
-      setNotice({ tone: 'danger', text: describeError(error).message ?? '', at: dataUpdatedAt })
+      setNotice({ tone: 'danger', text: describeError(error).message ?? '' })
     },
   })
 
-  const shownNotice = notice && (notice.at === null || notice.at === dataUpdatedAt) ? notice : null
   const regenButton = (
     <RegenButton
       label="다시 생성"
@@ -125,9 +121,9 @@ export function SummaryCard({ note, dataUpdatedAt }: SummaryCardProps) {
         {summary.status === 'LIMITED' && <LimitedBody usage={usage} regenButton={regenButton} />}
       </div>
 
-      {shownNotice && (
-        <Banner tone={shownNotice.tone} className="mt-3">
-          {shownNotice.text}
+      {notice && (
+        <Banner tone={notice.tone} className="mt-3">
+          {notice.text}
         </Banner>
       )}
     </section>

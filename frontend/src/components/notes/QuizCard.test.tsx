@@ -14,6 +14,7 @@ const server = setupMockServer()
 /** 시드 노트 4: 본문 800자 이상(5문항), 최근 시도 4/5 · 어제 */
 const NOTE = 4
 /** 퀴즈 카드 LIMITED·요청 시점 429(DAILY·PROVIDER) 문구(DESIGN v0.9) */
+const FALLBACK = '문제가 생겼어요. 다시 시도해 주세요.'
 const QUIZ_LIMIT = '오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'
 
 beforeEach(() => {
@@ -370,7 +371,7 @@ describe('생성이 끝나면 카드가 바뀐다(상세 폴링)', () => {
   })
 })
 
-describe('429 안내 줄 유지(DESIGN v0.9)', () => {
+describe('요청 실패 안내 줄 유지(DESIGN v0.9: 429·그 밖 오류 모두)', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
@@ -385,10 +386,18 @@ describe('429 안내 줄 유지(DESIGN v0.9)', () => {
     )
   }
 
-  it.each(['DAILY', 'PROVIDER'] as const)('429 %s 줄은 3초 폴링 뒤에도 남는다', async (reason) => {
+  function failOnce() {
+    server.use(http.post('/api/notes/:id/quiz', () => errorResponse(500, 'INTERNAL', 'x'), { once: true }))
+  }
+
+  it.each([
+    ['429 DAILY', () => rejectOnce('DAILY'), QUIZ_LIMIT],
+    ['429 PROVIDER', () => rejectOnce('PROVIDER'), QUIZ_LIMIT],
+    ['그 밖 오류(500)', failOnce, FALLBACK],
+  ] as const)('%s 줄은 3초 폴링 뒤에도 남는다', async (_label, arrange, text) => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    rejectOnce(reason)
+    arrange()
     setScenario('quiz-regen-failed')
     // 요약이 만드는 중이라 상세가 3초마다 다시 읽힌다(notePollInterval)
     const stored = db.findNote(NOTE)!
@@ -401,14 +410,30 @@ describe('429 안내 줄 유지(DESIGN v0.9)', () => {
     const card = await quizCard()
     await within(card).findAllByText('오늘 다시 만들기 3번 남음')
     await user.click(within(card).getByRole('button', { name: '다시 시도' }))
-    expect(await within(card).findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    expect(await within(card).findByText(text)).toBeInTheDocument()
 
     const before = noteGets
     await vi.advanceTimersByTimeAsync(3_500)
     await waitFor(() => expect(noteGets).toBeGreaterThan(before))
     await vi.advanceTimersByTimeAsync(3_500)
     await waitFor(() => expect(noteGets).toBeGreaterThan(before + 1))
-    expect(within(card).getByText(QUIZ_LIMIT)).toBeInTheDocument()
+    expect(within(card).getByText(text)).toBeInTheDocument()
+  })
+
+  it('그 밖 오류(500) 줄도 이 카드의 다른 AI 버튼을 누르면 사라진다', async () => {
+    const user = userEvent.setup()
+    server.use(http.post('/api/notes/:id/quiz', async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    }))
+    failOnce()
+    renderWith('quiz-regen-failed')
+    const card = await quizCard()
+    await within(card).findAllByText('오늘 다시 만들기 3번 남음')
+    await user.click(within(card).getByRole('button', { name: '다시 시도' }))
+    expect(await within(card).findByText(FALLBACK)).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: '퀴즈 다시 만들기' }))
+    await waitFor(() => expect(within(card).queryByText(FALLBACK)).toBeNull())
   })
 
   it('이 카드의 다른 AI 버튼을 누르면 사라진다', async () => {

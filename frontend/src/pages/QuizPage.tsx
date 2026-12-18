@@ -359,7 +359,7 @@ function NoQuizBody({ noteId, view }: { noteId: number; view: ReturnType<typeof 
 
   const make = useMutation({
     mutationFn: () => api.post<QuizView>(`/notes/${noteId}/quiz`, { regenerate: false }),
-    // 안내 줄(429 포함)은 다시 읽기(폴링)로는 지우지 않고, 버튼을 다시 누르거나 화면을 떠날 때만 사라진다(DESIGN v0.9, 퀴즈 카드와 같음).
+    // 안내 줄(429·그 밖 오류)은 다시 읽기(폴링)로는 지우지 않고, 버튼을 다시 누르거나 화면을 떠날 때만 사라진다(DESIGN v0.9, 퀴즈 카드와 같음).
     onMutate: () => setNotice(null),
     onSuccess: (data) => {
       setNotice(null)

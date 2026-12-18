@@ -31,21 +31,18 @@ interface RequestVars {
   key: ButtonKey
 }
 
-/** 버튼을 눌렀을 때 카드 안에 잠깐 보이는 안내 줄(DESIGN 4장). 카드 상태는 바꾸지 않는다. */
+/**
+ * 버튼을 눌렀을 때 카드 안에 보이는 안내 줄(DESIGN v0.9 4장). 카드 상태는 바꾸지 않는다.
+ * 429(warning)든 그 밖 오류(danger)든 상세 폴링으로는 지우지 않고, 이 카드의 AI 버튼을 다시 누르거나
+ * 화면을 떠나면(새로고침 포함) 사라진다.
+ */
 interface Notice {
   tone: 'warning' | 'danger'
   text: string
-  /**
-   * danger: 띄울 때의 상세 dataUpdatedAt. 상세를 다시 읽으면(폴링) 사라진다.
-   * null(429 안내 줄): 폴링으로는 지우지 않는다. 이 카드의 AI 버튼을 다시 누르거나 화면을 떠나면(새로고침 포함) 사라진다(DESIGN v0.9).
-   */
-  at: number | null
 }
 
 interface QuizCardProps {
   note: QuizNote
-  /** 상세 쿼리의 dataUpdatedAt(danger 안내 줄을 다음 읽기 때 지우는 데 씀. 429 줄은 남긴다) */
-  dataUpdatedAt: number
 }
 
 /**
@@ -54,7 +51,7 @@ interface QuizCardProps {
  * - 하루 AI 사용량 숫자(used/limit)는 쓰지 않는다(DESIGN v0.5). 재생성에 세는 버튼 아래에만 남은 다시 만들기 횟수.
  * - 폴링은 상세 쿼리(NoteDetailPage notePollInterval)가 한다. 이 카드는 받은 상태만 그린다.
  */
-export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
+export function QuizCard({ note }: QuizCardProps) {
   const { quiz, quizGeneration: gen } = note
   const usage = useAiUsage().data
   const queryClient = useQueryClient()
@@ -65,7 +62,7 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
 
   const request = useMutation({
     mutationFn: ({ regenerate }: RequestVars) => api.post<QuizView>(`/notes/${note.id}/quiz`, { regenerate }),
-    // 이 카드의 AI 버튼을 누르면 앞서 보이던 안내 줄(429 포함)을 지운다.
+    // 이 카드의 AI 버튼을 누르면 앞서 보이던 안내 줄(429·그 밖 오류)을 지운다.
     onMutate: () => setNotice(null),
     onSuccess: (view, { regenerate }) => {
       setNotice(null)
@@ -90,10 +87,10 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
         const { reason, resetAt } = error.meta ?? {}
         // DAILY·PROVIDER 뒤 usage 다시 읽기는 MutationCache 전역(createQueryClient)이 한다.
         if (reason === 'REGEN') setRegenRejected(true)
-        setNotice({ tone: 'warning', text: aiLimitMessage('quiz', reason, resetAt ?? usage?.resetAt), at: null })
+        setNotice({ tone: 'warning', text: aiLimitMessage('quiz', reason, resetAt ?? usage?.resetAt) })
         return
       }
-      setNotice({ tone: 'danger', text: describeError(error).message ?? '', at: dataUpdatedAt })
+      setNotice({ tone: 'danger', text: describeError(error).message ?? '' })
     },
   })
 
@@ -101,7 +98,6 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
   const busy = request.isPending
   const loadingKey = busy ? request.variables?.key : undefined
   const play = () => navigate(`/notes/${note.id}/quiz`)
-  const shownNotice = notice && (notice.at === null || notice.at === dataUpdatedAt) ? notice : null
 
   const regenButton = (label: string, key: ButtonKey, variant: 'secondary' | 'primary' = 'secondary') => (
     <RegenButton
@@ -183,9 +179,9 @@ export function QuizCard({ note, dataUpdatedAt }: QuizCardProps) {
         />
       </div>
 
-      {shownNotice && (
-        <Banner tone={shownNotice.tone} className="mt-3">
-          {shownNotice.text}
+      {notice && (
+        <Banner tone={notice.tone} className="mt-3">
+          {notice.text}
         </Banner>
       )}
     </section>
@@ -250,8 +246,9 @@ function StatusLine({
       </Line>
     )
   }
+  // quiz가 없으면 풀기 영역이 비어 제목 바로 아래라 구분선을 두지 않는다(Chloe v0.9 스크린샷 리뷰).
   return (
-    <Line>
+    <Line divider={hasQuiz}>
       <p className="flex items-start gap-2 text-small text-warning">
         <span aria-hidden="true" className="shrink-0">
           ⚠
@@ -262,7 +259,7 @@ function StatusLine({
   )
 }
 
-/** 카드 안 구분선 아래 상태 줄 */
-function Line({ children }: { children: ReactNode }) {
-  return <div className="mt-3 border-t border-border pt-3">{children}</div>
+/** 카드 안 구분선 아래 상태 줄. divider=false면 구분선 없이 간격만. */
+function Line({ children, divider = true }: { children: ReactNode; divider?: boolean }) {
+  return <div className={cn('mt-3', divider && 'border-t border-border pt-3')}>{children}</div>
 }

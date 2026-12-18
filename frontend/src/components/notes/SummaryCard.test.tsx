@@ -208,8 +208,9 @@ describe('다시 생성(POST …/summary/regenerate)', () => {
   })
 })
 
-describe('429 안내 줄 유지(DESIGN v0.9)', () => {
+describe('요청 실패 안내 줄 유지(DESIGN v0.9: 429·그 밖 오류 모두)', () => {
   const SUMMARY_LIMIT = '오늘 요약에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'
+  const FALLBACK = '문제가 생겼어요. 다시 시도해 주세요.'
 
   afterEach(() => {
     vi.useRealTimers()
@@ -226,10 +227,18 @@ describe('429 안내 줄 유지(DESIGN v0.9)', () => {
     )
   }
 
-  it.each(['DAILY', 'PROVIDER'] as const)('429 %s 줄은 3초 폴링 뒤에도 남는다', async (reason) => {
+  function failOnce() {
+    server.use(http.post('/api/notes/:id/summary/regenerate', () => errorResponse(500, 'INTERNAL', 'x'), { once: true }))
+  }
+
+  it.each([
+    ['429 DAILY', () => rejectOnce('DAILY'), SUMMARY_LIMIT],
+    ['429 PROVIDER', () => rejectOnce('PROVIDER'), SUMMARY_LIMIT],
+    ['그 밖 오류(500)', failOnce, FALLBACK],
+  ] as const)('%s 줄은 3초 폴링 뒤에도 남는다', async (_label, arrange, text) => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    rejectOnce(reason)
+    arrange()
     const note = noteWith('FAILED', { failReason: 'AI_TEMPORARY' })
     // 퀴즈가 만드는 중이라 상세가 3초마다 다시 읽힌다(notePollInterval)
     note.quizGen = { status: 'GENERATING', failReason: null, startedAt: FAR_FUTURE }
@@ -241,30 +250,33 @@ describe('429 안내 줄 유지(DESIGN v0.9)', () => {
     const card = await summaryCard()
     await within(card).findByText('오늘 다시 만들기 3번 남음')
     await user.click(within(card).getByRole('button', { name: '다시 생성' }))
-    expect(await within(card).findByText(SUMMARY_LIMIT)).toBeInTheDocument()
+    expect(await within(card).findByText(text)).toBeInTheDocument()
 
     const before = noteGets
     await vi.advanceTimersByTimeAsync(3_500)
     await waitFor(() => expect(noteGets).toBeGreaterThan(before))
     await vi.advanceTimersByTimeAsync(3_500)
     await waitFor(() => expect(noteGets).toBeGreaterThan(before + 1))
-    expect(within(card).getByText(SUMMARY_LIMIT)).toBeInTheDocument()
+    expect(within(card).getByText(text)).toBeInTheDocument()
   })
 
-  it('"다시 생성"을 다시 누르면 사라진다', async () => {
+  it.each([
+    ['429 DAILY', () => rejectOnce('DAILY'), SUMMARY_LIMIT],
+    ['그 밖 오류(500)', failOnce, FALLBACK],
+  ] as const)('%s 줄은 "다시 생성"을 다시 누르면 사라진다', async (_label, arrange, text) => {
     const user = userEvent.setup()
     server.use(http.post('/api/notes/:id/summary/regenerate', async () => {
       await delay('infinite')
       return HttpResponse.json({})
     }))
-    rejectOnce('DAILY')
+    arrange()
     const note = noteWith('FAILED', { failReason: 'AI_TEMPORARY' })
     renderApp(`/notes/${note.id}`)
     const card = await summaryCard()
     await within(card).findByText('오늘 다시 만들기 3번 남음')
     await user.click(within(card).getByRole('button', { name: '다시 생성' }))
-    expect(await within(card).findByText(SUMMARY_LIMIT)).toBeInTheDocument()
+    expect(await within(card).findByText(text)).toBeInTheDocument()
     await user.click(within(card).getByRole('button', { name: '다시 생성' }))
-    await waitFor(() => expect(within(card).queryByText(SUMMARY_LIMIT)).toBeNull())
+    await waitFor(() => expect(within(card).queryByText(text)).toBeNull())
   })
 })

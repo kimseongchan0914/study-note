@@ -351,8 +351,13 @@ describe('나가기 경고·세션 만료(DESIGN 3.3·3.5)', () => {
   })
 })
 
-describe('풀 퀴즈 없음 화면 "퀴즈 만들기" 429 안내 줄(DESIGN v0.9)', () => {
+describe('풀 퀴즈 없음 화면 "퀴즈 만들기" 요청 실패 안내 줄(DESIGN v0.9: 429·그 밖 오류 모두)', () => {
   const QUIZ_LIMIT = '오늘 퀴즈 만들기에 쓸 AI 사용량을 다 썼어요. 오후 5시에 다시 쓸 수 있어요.'
+  const FALLBACK = '문제가 생겼어요. 다시 시도해 주세요.'
+
+  function failOnce() {
+    server.use(http.post('/api/notes/:id/quiz', () => errorResponse(500, 'INTERNAL', 'x'), { once: true }))
+  }
 
   afterEach(() => {
     vi.useRealTimers()
@@ -368,14 +373,18 @@ describe('풀 퀴즈 없음 화면 "퀴즈 만들기" 429 안내 줄(DESIGN v0.9
     )
   }
 
-  it.each(['DAILY', 'PROVIDER'] as const)('429 %s: 퀴즈 카드와 같은 경고 톤 문구, 3초 지나 다시 읽어도 남는다', async (reason) => {
+  it.each([
+    ['429 DAILY', () => rejectOnce('DAILY'), QUIZ_LIMIT],
+    ['429 PROVIDER', () => rejectOnce('PROVIDER'), QUIZ_LIMIT],
+    ['그 밖 오류(500)', failOnce, FALLBACK],
+  ] as const)('%s: 안내 줄을 보이고, 3초 지나 다시 읽어도 남는다', async (_label, arrange, text) => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    rejectOnce(reason)
+    arrange()
     setScenario('quiz-failed')
     const { queryClient } = renderApp(`/notes/${NOTE}/quiz`)
     await user.click(await screen.findByRole('button', { name: '퀴즈 만들기' }))
-    expect(await screen.findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    expect(await screen.findByText(text)).toBeInTheDocument()
 
     // 이 화면의 폴링(quizPollInterval)과 같은 다시 읽기: 3초를 넘기고 퀴즈 화면 데이터를 새로 받아도 줄은 남는다.
     let quizGets = 0
@@ -385,25 +394,28 @@ describe('풀 퀴즈 없음 화면 "퀴즈 만들기" 429 안내 줄(DESIGN v0.9
     await vi.advanceTimersByTimeAsync(3_500)
     await queryClient.refetchQueries({ queryKey: queryKeys.quiz(NOTE) })
     expect(quizGets).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText(QUIZ_LIMIT)).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '퀴즈 만들기' })).toBeEnabled()
   })
 
-  it('"퀴즈 만들기"를 다시 누르면 사라진다', async () => {
+  it.each([
+    ['429 DAILY', () => rejectOnce('DAILY'), QUIZ_LIMIT],
+    ['그 밖 오류(500)', failOnce, FALLBACK],
+  ] as const)('%s 줄은 "퀴즈 만들기"를 다시 누르면 사라진다', async (_label, arrange, text) => {
     server.use(
       http.post('/api/notes/:id/quiz', async () => {
         await delay('infinite')
         return HttpResponse.json({})
       }),
     )
-    rejectOnce('DAILY')
+    arrange()
     setScenario('quiz-failed')
     const user = userEvent.setup()
     renderApp(`/notes/${NOTE}/quiz`)
     await user.click(await screen.findByRole('button', { name: '퀴즈 만들기' }))
-    expect(await screen.findByText(QUIZ_LIMIT)).toBeInTheDocument()
+    expect(await screen.findByText(text)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '퀴즈 만들기' }))
-    await waitFor(() => expect(screen.queryByText(QUIZ_LIMIT)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(text)).toBeNull())
   })
 
   it('화면을 떠났다 돌아오면 사라진다', async () => {
